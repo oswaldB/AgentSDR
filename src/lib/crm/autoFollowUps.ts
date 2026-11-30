@@ -82,8 +82,7 @@ const CHANNEL_PAUSE: Record<CrmChannel, MigrationControl> = {
   whatsapp: "whatsappOutbound",
 };
 
-const PLATFORM: Record<CrmChannel, "google" | "unipile"> = {
-  email: "google",
+const PLATFORM: Record<Exclude<CrmChannel, "email">, "unipile"> = {
   linkedin: "unipile",
   whatsapp: "unipile",
 };
@@ -376,7 +375,11 @@ type AccountSlot = { ok: false } | { ok: true; afterSend?: () => Promise<void> }
 /** Whether the account may send one follow-up now; for a mailbox it also takes the mailbox's turn. */
 async function takeAccountSlot(channel: CrmChannel, accountRef: string, now: Date): Promise<AccountSlot> {
   if (isMigrationControlPaused(CHANNEL_PAUSE[channel])) return { ok: false };
-  if (!(channel === "email" && infomaniakMailbox(accountRef)) && !(await isPlatformConnected(PLATFORM[channel]))) return { ok: false };
+  if (channel === "email") {
+    if (!infomaniakMailbox(accountRef)) return { ok: false };
+  } else if (!(await isPlatformConnected(PLATFORM[channel]))) {
+    return { ok: false };
+  }
   if (!(await gapPassed(channel, accountRef, now))) return { ok: false };
 
   if (channel === "email") {
