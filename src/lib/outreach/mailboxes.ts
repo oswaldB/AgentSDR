@@ -1,11 +1,11 @@
-import { infomaniakMailbox } from "./infomaniakConfig";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { mailboxes } from "./schema";
-import { testMailboxConnection } from "./emailTransport";
+import { encryptIntegrationCredential } from "@/lib/integrations/credentials";
 import { channelRules } from "@/lib/channels/rules.server";
-import { mailboxHoursFromWeekly } from "./workingHours";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { testMailboxConnection } from "./emailTransport";
+import { infomaniakMailboxCredentials, mailboxes } from "./schema";
+import { mailboxHoursFromWeekly } from "./workingHours";
 
 export async function listMailboxes() {
   return db.select().from(mailboxes).where(inOrg(mailboxes)).orderBy(mailboxes.createdAt);
@@ -20,88 +20,108 @@ export type ConnectMailboxResult =
   | { ok: true; mailboxId: string; status: "connected" }
   | { ok: false; error: string };
 
-/**
- * Adds (or re-tests) a mailbox: stores the row, tests the configured
- * Infomaniak SMTP/IMAP credentials, then records the outcome. Passwords stay
- * in the server-side secret file and are never submitted by the browser.
- */
-export async function connectMailbox(input: {
-  emailAddress: string;
-  displayName?: string | null;
-  /** Undefined leaves any existing signature untouched (e.g. on a retest); pass "" to explicitly clear it. */
-  signatureHtml?: string | null;
-}): Promise<ConnectMailboxResult> {
-  const emailAddress = input.emailAddress.trim().toLowerCase();
-  if (!emailAddress || !emailAddress.includes("@")) {
-    return { ok: false, error: `invalid email: "${input.emailAddress}"` };
-  }
+function passwordError(password: unknown): string | null {
+  if (typeof password !== "string" || password.length === 0) return "Mailbox password is required";
+  if (password.length > 4096) return "Mailbox password is too long";
+  return null;
+}
 
-  const [existing] = await db
-    .select()
-    .from(mailboxes)
-    .where(and(inOrg(mailboxes), eq(mailboxes.emailAddress, emailAddress)))
-    .limit(1);
-  if (!existing) {
-    // A mailbox belongs to exactly one organization (email_address is
-    // globally unique), so one already connected elsewhere cannot be added.
-    const [elsewhere] = await db
-      .select({ id: mailboxes.id })
-      .from(mailboxes)
-      .where(eq(mailboxes.emailAddress, emailAddress))
-      .limit(1);
-    if (elsewhere) return { ok: false, error: `${emailAddress} is already connected to another organization` };
-  }
+async function savePassword(mailboxId: string, password: string) {
+  const encryptedPassword = encryptIntegrationCredential(password);
+  await db.insert(infomaniakMailboxCredentials)
+    .values({ mailboxId, encryptedPassword, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: infomaniakMailboxCredentials.mailboxId,
+      set: { encryptedPassword, updatedAt: new Date() },
+    });
+}
 
-  // A new mailbox starts from the organization's sending rules; after that its
-  // own limit and hours are edited per mailbox.
-  const rules = existing ? null : await channelRules("email");
-  const mailboxId =
-    existing?.id ??
-    (
-      await db
-        .insert(mailboxes)
-        .values({
-          organizationId: currentOrganizationId(),
-          emailAddress,
-          displayName: input.displayName?.trim() || null,
-          signatureHtml: input.signatureHtml?.trim() || null,
-          status: "connecting",
-          dailySendLimit: rules!.dailySendLimit,
-          workingHours: mailboxHoursFromWeekly(rules!.sendingHours),
-        })
-        .returning({ id: mailboxes.id })
-    )[0].id;
-
-  const test = await testMailboxConnection(emailAddress);
-
+async function testAndRecord(mailbox: NonNullable<Awaited<ReturnType<typeof getMailbox>>>): Promise<ConnectMailboxResult> {
+  const test = await testMailboxConnection(mailbox.emailAddress);
   if (test.ok) {
-    await db
-      .update(mailboxes)
+    await db.update(mailboxes)
       .set({
         status: "connected",
         lastError: null,
         lastTestedAt: new Date(),
-        lastHistoryId: infomaniakMailbox(emailAddress) && existing?.lastHistoryId?.startsWith("imap:") ? existing.lastHistoryId : test.historyId,
-        displayName: input.displayName?.trim() || existing?.displayName || null,
-        ...(input.signatureHtml !== undefined ? { signatureHtml: input.signatureHtml?.trim() || null } : {}),
+        lastHistoryId: mailbox.lastHistoryId?.startsWith("imap:") ? mailbox.lastHistoryId : test.historyId,
         updatedAt: new Date(),
       })
-      .where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
-    return { ok: true, mailboxId, status: "connected" };
+      .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id)));
+    return { ok: true, mailboxId: mailbox.id, status: "connected" };
   }
 
-  await db
-    .update(mailboxes)
+  await db.update(mailboxes)
     .set({ status: "failed", lastError: test.error, lastTestedAt: new Date(), updatedAt: new Date() })
-    .where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+    .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id)));
   return { ok: false, error: test.error };
 }
 
-/** Re-runs the connection test for an already-added mailbox. Leaves its signature untouched. */
+/** Adds or updates an Infomaniak mailbox. The password is encrypted before it is persisted. */
+export async function connectMailbox(input: {
+  emailAddress: string;
+  password: string;
+  displayName?: string | null;
+  signatureHtml?: string | null;
+}): Promise<ConnectMailboxResult> {
+  const emailAddress = input.emailAddress.trim().toLowerCase();
+  if (!emailAddress || !emailAddress.includes("@")) return { ok: false, error: "Invalid email address" };
+  const invalidPassword = passwordError(input.password);
+  if (invalidPassword) return { ok: false, error: invalidPassword };
+
+  const [existing] = await db.select().from(mailboxes)
+    .where(and(inOrg(mailboxes), eq(mailboxes.emailAddress, emailAddress))).limit(1);
+  if (!existing) {
+    // Mailbox addresses are globally unique, so they cannot be assigned to two organizations.
+    const [elsewhere] = await db.select({ id: mailboxes.id }).from(mailboxes)
+      .where(eq(mailboxes.emailAddress, emailAddress)).limit(1);
+    if (elsewhere) return { ok: false, error: `${emailAddress} is already connected to another organization` };
+  }
+
+  const rules = existing ? null : await channelRules("email");
+  const mailboxId = existing?.id ?? (
+    await db.insert(mailboxes).values({
+      organizationId: currentOrganizationId(),
+      emailAddress,
+      displayName: input.displayName?.trim() || null,
+      signatureHtml: input.signatureHtml?.trim() || null,
+      status: "connecting",
+      dailySendLimit: rules!.dailySendLimit,
+      workingHours: mailboxHoursFromWeekly(rules!.sendingHours),
+    }).returning({ id: mailboxes.id })
+  )[0].id;
+
+  // Persist the encrypted password before testing, so a failed test can be retried
+  // or corrected from the app without ever returning the secret to the browser.
+  await savePassword(mailboxId, input.password);
+  if (existing) {
+    await db.update(mailboxes).set({
+      displayName: input.displayName?.trim() || existing.displayName,
+      ...(input.signatureHtml !== undefined ? { signatureHtml: input.signatureHtml?.trim() || null } : {}),
+      updatedAt: new Date(),
+    }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+  }
+
+  const mailbox = await getMailbox(mailboxId);
+  if (!mailbox) return { ok: false, error: "Mailbox could not be loaded after saving" };
+  return testAndRecord(mailbox);
+}
+
+/** Re-runs SMTP/IMAP authentication using the saved encrypted credential. */
 export async function retestMailbox(id: string): Promise<ConnectMailboxResult> {
   const mailbox = await getMailbox(id);
   if (!mailbox) return { ok: false, error: "mailbox not found" };
-  return connectMailbox({ emailAddress: mailbox.emailAddress, displayName: mailbox.displayName });
+  return testAndRecord(mailbox);
+}
+
+/** Replaces the saved password and immediately validates SMTP and IMAP without sending email. */
+export async function updateMailboxPassword(id: string, password: string): Promise<ConnectMailboxResult> {
+  const invalidPassword = passwordError(password);
+  if (invalidPassword) return { ok: false, error: invalidPassword };
+  const mailbox = await getMailbox(id);
+  if (!mailbox) return { ok: false, error: "mailbox not found" };
+  await savePassword(mailbox.id, password);
+  return testAndRecord(mailbox);
 }
 
 export async function deleteMailbox(id: string) {

@@ -21,6 +21,7 @@ type Stage = "form" | "testing" | "success" | "failed";
 export default function ConnectMailboxDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [emailAddress, setEmailAddress] = useState("");
+  const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [signatureHtml, setSignatureHtml] = useState("");
   const [stage, setStage] = useState<Stage>("form");
@@ -36,6 +37,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           emailAddress,
+          password,
           displayName: displayName || undefined,
           signatureHtml: signatureHtml || undefined,
         }),
@@ -51,6 +53,8 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
     } catch {
       setError("Network error — please try again");
       setStage("failed");
+    } finally {
+      setPassword("");
     }
   }
 
@@ -61,7 +65,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
       <Modal.Content size="max-w-lg" hideClose={testing} onEscapeKeyDown={(event) => testing && event.preventDefault()}>
         <Modal.Header icon={RiMailAddLine}>
           <Modal.Title>Add a mailbox</Modal.Title>
-          <Modal.Description>Add an Infomaniak mailbox configured by your server administrator. SMTP and IMAP are tested without sending email.</Modal.Description>
+          <Modal.Description>Add an Infomaniak mailbox. Its password is encrypted before storage. SMTP and IMAP are tested without sending email.</Modal.Description>
           <DocsLink page="email/connect#add-a-mailbox" appearance="inline" className="mt-1.5 text-paragraph-xs" />
         </Modal.Header>
 
@@ -72,7 +76,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
                 label="Email address"
                 htmlFor="mailbox-email"
                 required
-                description="Use the exact mailbox address configured by your server administrator. Passwords are stored server-side and are never entered here."
+                description="Use the full Infomaniak mailbox address."
               >
                 <Input.Root size="medium">
                   <Input.Wrapper>
@@ -84,6 +88,21 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
                       value={emailAddress}
                       onChange={(e) => setEmailAddress(e.target.value)}
                       placeholder="rep@yourcompany.com"
+                    />
+                  </Input.Wrapper>
+                </Input.Root>
+              </Field>
+
+              <Field label="Mailbox password" htmlFor="mailbox-password" required description="Use this mailbox's password, not your Infomaniak Manager password. It is encrypted in AgentSDR and never shown again.">
+                <Input.Root size="medium">
+                  <Input.Wrapper>
+                    <Input.Input
+                      id="mailbox-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                     />
                   </Input.Wrapper>
                 </Input.Root>
@@ -130,7 +149,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
               <Button.Root type="button" variant="neutral" mode="stroke" size="small" onClick={onClose}>
                 Cancel
               </Button.Root>
-              <Button.Root type="submit" variant="primary" mode="filled" size="small" disabled={!emailAddress}>
+              <Button.Root type="submit" variant="primary" mode="filled" size="small" disabled={!emailAddress || !password}>
                 {stage === "failed" ? "Try again" : "Connect & test"}
               </Button.Root>
             </Modal.Footer>
@@ -155,7 +174,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
                 </span>
                 <div>
                   <p className="text-label-sm text-text-strong-950">Mailbox connected</p>
-                  <p className="mt-0.5 text-paragraph-sm text-text-sub-600">{emailAddress} is ready to send.</p>
+                  <p className="mt-0.5 text-paragraph-sm text-text-sub-600">{emailAddress} is ready to send. The password is stored encrypted and cannot be viewed later.</p>
                 </div>
               </div>
             </Modal.Body>

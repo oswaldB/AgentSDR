@@ -25,6 +25,7 @@ import type { mailboxes } from "@/lib/outreach/schema";
 import { cn } from "@/utils/cn";
 import WorkingHoursModal from "./WorkingHoursModal";
 import SignatureModal from "./SignatureModal";
+import UpdateMailboxPasswordDialog from "./UpdateMailboxPasswordDialog";
 import { useDialogs } from "@/components/DialogProvider";
 
 type Mailbox = typeof mailboxes.$inferSelect;
@@ -85,6 +86,7 @@ function MailboxTableRow({ mailbox }: { mailbox: Mailbox }) {
   const [testSendResult, setTestSendResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [showHours, setShowHours] = useState(false);
   const [showSignature, setShowSignature] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleRetest() {
     setBusy(true);
@@ -234,6 +236,9 @@ function MailboxTableRow({ mailbox }: { mailbox: Mailbox }) {
             </Dropdown.Trigger>
 
             <Dropdown.Content align="end">
+              <Dropdown.Item onSelect={() => setShowPassword(true)}>
+                Update password
+              </Dropdown.Item>
               <Dropdown.Item onSelect={handleRetest}>
                 <Dropdown.ItemIcon as={RiClockwiseLine} />
                 Test connection
@@ -279,6 +284,13 @@ function MailboxTableRow({ mailbox }: { mailbox: Mailbox }) {
             initial={mailbox.signatureHtml}
             onClose={() => setShowSignature(false)}
             onSaved={() => router.refresh()}
+          />
+        )}
+        {showPassword && (
+          <UpdateMailboxPasswordDialog
+            mailboxId={mailbox.id}
+            emailAddress={mailbox.emailAddress}
+            onClose={() => setShowPassword(false)}
           />
         )}
       </Table.Cell>

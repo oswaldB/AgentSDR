@@ -97,7 +97,7 @@ export async function runSchedulerTick(options: { send?: SendFunction; now?: Dat
 async function tickOrganization(result: TickResult, now: Date, send: SendFunction, injectedSender: boolean) {
   // The production sender is exclusively Infomaniak SMTP. Injected senders
   // keep unit tests independent of server-side mailbox credentials.
-  if (!injectedSender && !hasInfomaniakMailboxes()) {
+  if (!injectedSender && !(await hasInfomaniakMailboxes())) {
     console.log(`[outreach/scheduler] no Infomaniak mailboxes are configured for organization ${currentOrganizationId()}; skipped`);
     return;
   }
@@ -118,7 +118,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
     const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId))).limit(1);
     if (!mailbox || mailbox.status !== "connected") continue;
     if (!injectedSender) {
-      if (!infomaniakMailbox(mailbox.emailAddress)) continue;
+      if (!(await infomaniakMailbox(mailbox.emailAddress))) continue;
       try { await syncMailboxInbox(mailbox.id); }
       catch { result.failed += 1; continue; } // Never send a follow-up when replies could not be checked.
     }

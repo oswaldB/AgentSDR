@@ -55,7 +55,7 @@ export default function MailboxesPageClient({ mailboxes }: { mailboxes: Mailbox[
           <EmptyState
             icon={RiMailLine}
             title="No mailboxes yet"
-            description="Add an Infomaniak mailbox configured by your server administrator to send campaigns."
+            description="Add an Infomaniak mailbox and enter its password to connect it for sending and reply sync."
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <AddMailboxButton />

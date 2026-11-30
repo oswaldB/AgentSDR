@@ -376,7 +376,7 @@ type AccountSlot = { ok: false } | { ok: true; afterSend?: () => Promise<void> }
 async function takeAccountSlot(channel: CrmChannel, accountRef: string, now: Date): Promise<AccountSlot> {
   if (isMigrationControlPaused(CHANNEL_PAUSE[channel])) return { ok: false };
   if (channel === "email") {
-    if (!infomaniakMailbox(accountRef)) return { ok: false };
+    if (!(await infomaniakMailbox(accountRef))) return { ok: false };
   } else if (!(await isPlatformConnected(PLATFORM[channel]))) {
     return { ok: false };
   }

@@ -10,8 +10,8 @@ export type MailboxConnectionTest =
 
 /** Tests only the configured Infomaniak SMTP and IMAP credentials; it never sends mail. */
 export async function testMailboxConnection(emailAddress: string): Promise<MailboxConnectionTest> {
-  if (!infomaniakMailbox(emailAddress)) {
-    return { ok: false, error: "This mailbox is not configured for Infomaniak by the server administrator" };
+  if (!(await infomaniakMailbox(emailAddress))) {
+    return { ok: false, error: "This mailbox password is not configured for Infomaniak in this organization" };
   }
   return testInfomaniakConnection(emailAddress);
 }
@@ -66,8 +66,8 @@ export async function buildRawEmailMessage(params: SendEmailParams): Promise<Buf
 
 /** Sends only through the organization's configured Infomaniak SMTP mailbox. */
 export async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-  if (!infomaniakMailbox(params.from)) {
-    throw new Error("This mailbox is not configured for Infomaniak by the server administrator");
+  if (!(await infomaniakMailbox(params.from))) {
+    throw new Error("This mailbox password is not configured for Infomaniak in this organization");
   }
   return sendInfomaniakEmail(params);
 }
@@ -95,8 +95,8 @@ export async function fetchNewInboundMessages(
   emailAddress: string,
   cursor: string,
 ): Promise<{ messages: InboundMessage[]; newHistoryId: string | null }> {
-  if (!infomaniakMailbox(emailAddress)) {
-    throw new Error("This mailbox is not configured for Infomaniak by the server administrator");
+  if (!(await infomaniakMailbox(emailAddress))) {
+    throw new Error("This mailbox is not configured for Infomaniak in this organization");
   }
   return fetchInfomaniakInbound(emailAddress, cursor);
 }

@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configuredInfomaniakMailboxes, hasInfomaniakMailboxes, infomaniakMailbox } from "./infomaniakConfig";
-import { runInOrganization } from "@/lib/tenancy/scope";
+import { configuredInfomaniakMailboxes, findInfomaniakMailbox } from "./infomaniakConfig";
 import { buildRawEmailMessage } from "./emailTransport";
 import { imapCursor, parseImapCursor, readInfomaniakInbox } from "./infomaniak";
 
@@ -19,22 +18,17 @@ afterAll(() => {
 function configure(value: unknown) { writeFileSync(path, JSON.stringify(value)); process.env.INFOMANIAK_MAILBOXES_FILE = path; }
 
 describe("Infomaniak mailbox isolation", () => {
-  test("unconfigured installs have no email mailboxes", () => {
+  test("unconfigured installs have no legacy file credentials", () => {
     delete process.env.INFOMANIAK_MAILBOXES_FILE;
     expect(configuredInfomaniakMailboxes()).toEqual([]);
-    expect(runInOrganization("a", () => hasInfomaniakMailboxes())).toBe(false);
   });
-  test("supports ten accounts but only exposes each organization's own credentials", () => {
+  test("supports ten legacy accounts and matches credentials only by organization and address", () => {
     configure(Array.from({ length: 10 }, (_, i) => ({ organizationId: i < 5 ? "a" : "b", emailAddress: `user${i}@example.com`, password: `secret-${i}` })));
-    expect(configuredInfomaniakMailboxes()).toHaveLength(10);
-    runInOrganization("a", () => {
-      expect(infomaniakMailbox(" USER0@EXAMPLE.COM ")?.password).toBe("secret-0");
-      expect(infomaniakMailbox("user9@example.com")).toBeUndefined();
-    });
-    expect(runInOrganization("c", () => hasInfomaniakMailboxes())).toBe(false);
-  });
-  test("lookup without an organization fails closed", () => {
-    expect(() => infomaniakMailbox("user0@example.com")).toThrow("No organization scope");
+    const configs = configuredInfomaniakMailboxes();
+    expect(configs).toHaveLength(10);
+    expect(findInfomaniakMailbox(configs, "a", " USER0@EXAMPLE.COM ")?.password).toBe("secret-0");
+    expect(findInfomaniakMailbox(configs, "a", "user9@example.com")).toBeUndefined();
+    expect(findInfomaniakMailbox(configs, "c", "user0@example.com")).toBeUndefined();
   });
   test("invalid config errors do not reveal the supplied secret", () => {
     configure([{ organizationId: "a", emailAddress: "invalid", password: "DO-NOT-LOG-ME" }]);

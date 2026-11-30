@@ -115,6 +115,7 @@ const OWNED_TABLES = [
   "outreach_leads",
   "outreach_mailbox_queue",
   "outreach_mailboxes",
+  "outreach_mailbox_credentials",
   "outreach_suppression_list",
   "qualification_jobs",
   "scheduled_job_runs",

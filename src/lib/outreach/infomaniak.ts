@@ -7,14 +7,13 @@ import type { InboundMessage, MailboxConnectionTest, SendEmailParams, SendEmailR
 import { buildRawEmailMessage } from "./emailTransport";
 import { parseAddressHeader } from "./addressHeader";
 
-function credentials(address: string) {
-  const config = infomaniakMailbox(address);
+async function credentials(address: string) {
+  const config = await infomaniakMailbox(address);
   if (!config) throw new Error("Infomaniak mailbox is not configured for this organization");
   return config;
 }
 
-function imap(address: string) {
-  const config = credentials(address);
+function imap(config: Awaited<ReturnType<typeof credentials>>) {
   const client = new ImapFlow({
     host: "mail.infomaniak.com", port: 993, secure: true,
     auth: { user: config.emailAddress, pass: config.password },
@@ -26,8 +25,7 @@ function imap(address: string) {
   return client;
 }
 
-function smtp(address: string) {
-  const config = credentials(address);
+function smtp(config: Awaited<ReturnType<typeof credentials>>) {
   return nodemailer.createTransport({
     host: "mail.infomaniak.com", port: 465, secure: true,
     auth: { user: config.emailAddress, pass: config.password },
@@ -47,8 +45,9 @@ export function parseImapCursor(cursor: string) {
 }
 
 export async function testInfomaniakConnection(address: string): Promise<MailboxConnectionTest> {
-  const client = imap(address);
-  const transport = smtp(address);
+  const config = await credentials(address);
+  const client = imap(config);
+  const transport = smtp(config);
   try {
     await transport.verify(); // AUTH only: no email is sent.
     await client.connect();
@@ -63,7 +62,7 @@ export async function testInfomaniakConnection(address: string): Promise<Mailbox
 }
 
 export async function sendInfomaniakEmail(params: SendEmailParams): Promise<SendEmailResult> {
-  const transport = smtp(params.from);
+  const transport = smtp(await credentials(params.from));
   try {
     // SMTP recipients are in the envelope; Bcc MUST NOT appear in delivered MIME.
     const raw = await buildRawEmailMessage(params);
@@ -82,7 +81,7 @@ export async function sendInfomaniakEmail(params: SendEmailParams): Promise<Send
 }
 
 export async function fetchInfomaniakInbound(address: string, cursor: string) {
-  return readInfomaniakInbox(imap(address), cursor);
+  return readInfomaniakInbox(imap(await credentials(address)), cursor);
 }
 
 /** Shared read-only sync, accepting a client so cursor/retry behaviour is testable offline. */

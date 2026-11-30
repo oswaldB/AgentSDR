@@ -6720,5 +6720,18 @@ ALTER TABLE ONLY public.whatsapp_messages
     ADD CONSTRAINT whatsapp_messages_crm_message_fk FOREIGN KEY (crm_conversation_message_id) REFERENCES public.crm_conversation_messages(id) ON DELETE SET NULL;
 
 --
+-- Name: outreach_mailbox_credentials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_mailbox_credentials (
+    mailbox_id uuid NOT NULL,
+    encrypted_password text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_mailbox_credentials_pkey PRIMARY KEY (mailbox_id),
+    CONSTRAINT outreach_mailbox_credentials_mailbox_fk FOREIGN KEY (mailbox_id) REFERENCES public.outreach_mailboxes(id) ON DELETE CASCADE
+);
+
+--
 -- PostgreSQL database dump complete
 --

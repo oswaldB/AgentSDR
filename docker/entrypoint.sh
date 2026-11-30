@@ -53,6 +53,10 @@ if [ "${1:-}" = "bun" ] && [ "${2:-}" = "server.js" ]; then
       fi
       ;;
   esac
+  if ! bun scripts/db/migrate-infomaniak-mailbox-credentials.ts; then
+    echo "agentsdr: Infomaniak credential storage migration failed; not starting." >&2
+    exit 1
+  fi
 fi
 
 exec "$@"

@@ -68,6 +68,14 @@ export const mailboxes = pgTable("outreach_mailboxes", {
   (t) => [index("outreach_mailboxes_organization_idx").on(t.organizationId)],
 );
 
+/** AES-GCM encrypted Infomaniak mailbox passwords, separate from public mailbox metadata. */
+export const infomaniakMailboxCredentials = pgTable("outreach_mailbox_credentials", {
+  mailboxId: uuid("mailbox_id").primaryKey().references(() => mailboxes.id, { onDelete: "cascade" }),
+  encryptedPassword: text("encrypted_password").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type SuppressionReason = "unsubscribed" | "bounced" | "manual" | "complaint";
 
 /** Emails that must never receive outreach sends — checked before every send. */

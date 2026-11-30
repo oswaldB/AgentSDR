@@ -158,7 +158,7 @@ function providerErrorIsDefinite(error: unknown): boolean {
 
 export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
   if (input.channel === "email") {
-    if (!infomaniakMailbox(input.accountRef)) throw new DefiniteCrmSendError("This mailbox is not configured for Infomaniak in this organization");
+    if (!(await infomaniakMailbox(input.accountRef))) throw new DefiniteCrmSendError("This mailbox is not configured for Infomaniak in this organization");
     if (!input.recipientEmail) throw new DefiniteCrmSendError("The Person has no Email address");
     if (!input.subject) throw new DefiniteCrmSendError("Email subject is required");
     const result = await sendEmail({

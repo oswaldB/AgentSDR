@@ -16,25 +16,24 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/outreach/mailboxes — connect a mailbox: { emailAddress, displayName?, signatureHtml? }
-// No password/OAuth — just names the address; we test whether our service
-// account's domain-wide delegation is authorized to impersonate it.
+// POST /api/outreach/mailboxes — save an encrypted mailbox password and test SMTP/IMAP.
 export async function POST(req: NextRequest) {
   try {
     return await withOrgContext(req, async () => {
-      let body: { emailAddress?: string; displayName?: string; signatureHtml?: string };
+      let body: { emailAddress?: string; password?: string; displayName?: string; signatureHtml?: string };
       try {
         body = await req.json();
       } catch {
         return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
       }
 
-      if (!body.emailAddress) {
-        return NextResponse.json({ error: "emailAddress is required" }, { status: 400 });
+      if (!body.emailAddress || typeof body.password !== "string") {
+        return NextResponse.json({ error: "emailAddress and password are required" }, { status: 400 });
       }
 
       const result = await connectMailbox({
         emailAddress: body.emailAddress,
+        password: body.password,
         displayName: body.displayName,
         signatureHtml: body.signatureHtml,
       });
