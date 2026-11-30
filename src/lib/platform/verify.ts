@@ -1,9 +1,8 @@
 import "server-only";
 
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
-import { google } from "googleapis";
 import type { PlatformCredentials, PlatformKey } from "./catalog";
-import { googleServiceAccount, r2Client } from "./clients";
+import { r2Client } from "./clients";
 
 /**
  * One cheap authenticated call per platform, run before credentials are
@@ -15,7 +14,6 @@ export async function verifyPlatformCredentials<K extends PlatformKey>(
   credentials: PlatformCredentials[K],
 ): Promise<void> {
   if (key === "unipile") return verifyUnipile(credentials as PlatformCredentials["unipile"]);
-  if (key === "google") return verifyGoogle(credentials as PlatformCredentials["google"]);
   if (key === "r2") return verifyR2(credentials as PlatformCredentials["r2"]);
   if (key === "gologin") return verifyGoLogin(credentials as PlatformCredentials["gologin"]);
   if (key === "calcom") return verifyCalcom(credentials as PlatformCredentials["calcom"]);
@@ -109,27 +107,6 @@ async function verifyElevenLabs({ apiKey }: PlatformCredentials["elevenlabs"]): 
   if (response.status === 401) throw new Error("ElevenLabs rejected this API key");
   if (response.status === 403) throw new Error("This ElevenLabs key may not read voices — give it access to Voices, Text to Speech and ElevenLabs Agents");
   if (!response.ok) throw new Error(`ElevenLabs answered ${response.status}`);
-}
-
-async function verifyGoogle(credentials: PlatformCredentials["google"]): Promise<void> {
-  const key = googleServiceAccount(credentials);
-  // A token for the service account itself proves the key is genuine and
-  // live. It cannot prove domain-wide delegation — that is per mailbox, and
-  // is what "Test connection" on an email account checks.
-  const auth = new google.auth.JWT({
-    email: key.client_email,
-    key: key.private_key,
-    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-  });
-  try {
-    await auth.authorize();
-  } catch {
-    throw new Error("Google rejected this service account key");
-  }
-  const topic = credentials.gmailWatchTopic;
-  if (topic && !/^projects\/[^/]+\/topics\/[^/]+$/.test(topic)) {
-    throw new Error("Gmail Pub/Sub topic must look like projects/<project>/topics/<topic>");
-  }
 }
 
 async function verifyR2(credentials: PlatformCredentials["r2"]): Promise<void> {

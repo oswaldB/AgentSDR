@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mailboxes } from "./schema";
 import { configuredInfomaniakMailboxes } from "./infomaniakConfig";
-import { syncMailboxInbox } from "./gmailSync";
+import { syncMailboxInbox } from "./emailSync";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
 /** Poll all connected configured accounts, even when they have no outgoing queue. */

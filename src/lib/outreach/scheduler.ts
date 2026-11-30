@@ -1,5 +1,5 @@
 import { hasInfomaniakMailboxes, infomaniakMailbox } from "./infomaniakConfig";
-import { syncMailboxInbox } from "./gmailSync";
+import { syncMailboxInbox } from "./emailSync";
 /**
  * Send scheduler — Phase 2 of AgentSDR-app's two-phase send model, ported
  * from send-mails.ts's processAllMailBoxQueue() line-for-line. Each tick
@@ -18,8 +18,7 @@ import { companies, people } from "@/lib/leads/schema";
 import { personVariables } from "@/lib/leads/variables";
 import { mailboxes, outreachLeads, outreachEmails, outreachCampaigns, outreachMailboxQueue } from "./schema";
 import type { SequenceStep } from "./schema";
-import { sendEmail } from "./gmail";
-import { isPlatformConnected } from "@/lib/platform/credentials";
+import { sendEmail } from "./emailTransport";
 import { isSuppressed } from "./suppression";
 import { isWithinWorkingHours } from "./workingHours";
 import { channelRules } from "@/lib/channels/rules.server";
@@ -78,8 +77,8 @@ export async function runSchedulerTick(options: { send?: SendFunction; now?: Dat
 
   // One global loop, one scope per organization: the queue rows are grouped by
   // the organization their mailbox belongs to, and each organization's portion
-  // runs in its own scope so the Google check and every query below act for
-  // that organization only.
+  // runs in its own scope so each organization's Infomaniak credentials and
+  // queries remain isolated.
   const queuedOrganizations = await db
     .selectDistinct({ organizationId: mailboxes.organizationId })
     .from(outreachMailboxQueue)
@@ -96,10 +95,10 @@ export async function runSchedulerTick(options: { send?: SendFunction; now?: Dat
 }
 
 async function tickOrganization(result: TickResult, now: Date, send: SendFunction, injectedSender: boolean) {
-  // An injected sender (tests) bypasses Gmail entirely, so only the real one needs credentials.
-  // Google is connected per organization: one without it is skipped, not the whole tick.
-  if (!injectedSender && !hasInfomaniakMailboxes() && !(await isPlatformConnected("google"))) {
-    console.log(`[outreach/scheduler] Google Workspace is not connected for organization ${currentOrganizationId()}; skipped`);
+  // The production sender is exclusively Infomaniak SMTP. Injected senders
+  // keep unit tests independent of server-side mailbox credentials.
+  if (!injectedSender && !hasInfomaniakMailboxes()) {
+    console.log(`[outreach/scheduler] no Infomaniak mailboxes are configured for organization ${currentOrganizationId()}; skipped`);
     return;
   }
 
@@ -118,7 +117,8 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
   for (const { mailboxId } of queuedMailboxIds) {
     const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId))).limit(1);
     if (!mailbox || mailbox.status !== "connected") continue;
-    if (!injectedSender && infomaniakMailbox(mailbox.emailAddress)) {
+    if (!injectedSender) {
+      if (!infomaniakMailbox(mailbox.emailAddress)) continue;
       try { await syncMailboxInbox(mailbox.id); }
       catch { result.failed += 1; continue; } // Never send a follow-up when replies could not be checked.
     }
@@ -229,14 +229,14 @@ async function sendNextStep(
   let subject = fillTemplate(step.subject, lead.variables);
   let inReplyTo: string | undefined;
   let references: string[] | undefined;
-  let gmailThreadId: string | undefined;
+  let emailThreadId: string | undefined;
 
   if (!subject.trim()) {
     for (let i = pastSentEmails.length - 1; i >= 0; i--) {
       if (pastSentEmails[i].subject?.trim()) {
         inReplyTo = pastSentEmails[i].messageId ?? undefined;
         references = pastSentEmails.map((e) => e.messageId ?? "").filter(Boolean);
-        gmailThreadId = pastSentEmails[i].threadId ?? undefined;
+        emailThreadId = pastSentEmails[i].threadId ?? undefined;
         // "Re:" matches what a human reply looks like, and this genuinely is
         // one — step 1 really was delivered and the In-Reply-To/References
         // headers below back it up. Only faking "Re:" on a FIRST contact is a
@@ -254,8 +254,8 @@ async function sendNextStep(
   const { body, html } = renderEmail(step, lead, mailbox.signatureHtml);
 
   // The unique (lead, step) index is the durable provider-call claim. If a
-  // worker crashes after Gmail accepts the message but before local state is
-  // advanced, a later queue rebuild must not call Gmail for the same step.
+  // worker crashes after SMTP accepts the message but before local state is
+  // advanced, a later queue rebuild must not send the same step again.
   const [emailRow] = await db
     .insert(outreachEmails)
     .values({
@@ -275,7 +275,7 @@ async function sendNextStep(
     return;
   }
 
-  // Re-check Person-global DNC after claiming and immediately before Gmail.
+  // Re-check Person-global DNC after claiming and immediately before SMTP.
   // This closes the race where DNC is set while a queued send is being built.
   if (await isPersonDoNotContact(db, lead.personId)) {
     await db.update(outreachEmails).set({
@@ -298,13 +298,13 @@ async function sendNextStep(
       to: [lead.email],
       subject,
       text: body,
-      // Without an explicit html part gmail.ts falls back to `html ?? text`,
+      // Without an explicit html part emailTransport.ts falls back to `html ?? text`,
       // which ships the plain-text body as HTML — collapsing line breaks and
       // leaving every URL unclickable.
       html,
       inReplyTo,
       references,
-      threadId: gmailThreadId,
+      threadId: emailThreadId,
       unsubscribeUrl: unsubscribePostUrl(lead.email),
     });
 
@@ -341,7 +341,7 @@ async function sendNextStep(
     result.sent += 1;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // A transport error can occur after Gmail accepted the message. Keep the
+    // A transport error can occur after SMTP accepted the message. Keep the
     // unique claim even when status is failed; retries require explicit
     // provider reconciliation instead of risking a duplicate delivery.
     await db.update(outreachEmails).set({ status: "failed", error: message }).where(eq(outreachEmails.id, emailRow.id));

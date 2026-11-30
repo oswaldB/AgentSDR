@@ -1,117 +1,51 @@
 ---
 title: "Connect email"
-description: "Connect Google Workspace, add the mailboxes campaigns send from, and set each mailbox's signature and sending hours."
+description: "Configure Infomaniak SMTP and IMAP mailboxes for campaigns and reply sync."
 icon: "mail"
 ---
 
-Email in AgentSDR sends and reads Gmail through a Google Workspace service account. You connect that account once for your organization, then add the individual mailboxes (for example `rep@yourcompany.com`) that campaigns send from. All of it lives under **Settings → Email**, which has three tabs: **Mailboxes**, **Connection** and **Sending rules**.
+AgentSDR uses Infomaniak SMTP to send mail and IMAP to receive replies. Google Workspace and Gmail are not used as the email transport. Mailbox passwords are configured by the server administrator and are never entered in the browser.
 
-<Info>
-Only Google Workspace mailboxes are supported today. Microsoft Outlook is listed on the **Connection** tab as "coming soon".
-</Info>
+## Server-side configuration
 
-## Connect Google Workspace
+The administrator sets `INFOMANIAK_MAILBOXES_FILE` to a JSON file outside the repository. Each entry maps one address and mailbox password to its AgentSDR organization. Keep the file readable only by the application, mount it read-only, and include it only in encrypted backups. Use the mailbox password, not the Infomaniak Manager password. The example and deployment details are in [Infomaniak mailboxes](/infomaniak).
 
-Open **Settings → Email → Connection**. The **Google Workspace** card shows **Connected** or **Not connected**, and what it powers: email accounts, campaigns and reply sync.
+The connection is fixed to Infomaniak's documented servers:
 
-<Frame caption="The Connection tab. Connect on the Google Workspace card opens the setup dialog.">
-  <img src="/assets/screenshots/app/email-connection.png" alt="Settings, Email, Connection tab showing a Google Workspace card marked Not connected with a Connect button, and a Microsoft Outlook card marked Coming soon" />
-</Frame>
-
-<Steps>
-  <Step title="Click Connect">
-    The card opens a form with a **How to connect** guide. It lists the Google Cloud and Google Admin steps: enable the Gmail API, create a service account and a JSON key, then authorise the service account for the Gmail scopes in the Admin console (domain-wide delegation). The full walkthrough is in [Google Workspace setup](/integrations/google-workspace).
-  </Step>
-  <Step title="Fill in the credentials">
-    Use **Upload key file** to fill the fields from the JSON key, or paste them by hand.
-
-    - **Service account email** (required)
-    - **Private key** (required)
-    - **Gmail Pub/Sub topic** (optional)
-  </Step>
-  <Step title="Save">
-    AgentSDR checks that Google accepts the key before it saves, so a typo fails on the form rather than on your first send. A topic that is filled in must look like `projects/<project>/topics/<topic>`.
-  </Step>
-</Steps>
-
-<Warning>
-Without the **Gmail Pub/Sub topic**, sending works but replies are not picked up. Leave it empty only if you do not need reply detection, because reply detection is what stops a sequence when someone answers.
-</Warning>
-
-Once connected, the card shows **Edit**, **Disconnect** and when the credentials were last verified. Disconnect pauses everything that depends on Google: email pages show a **Connect Google Workspace** prompt, background sending stops, and nothing is read from env variables as a fallback. Owners and admins manage this; see [Organizations](/workspace/organizations).
+| Service | Server | Port | Security |
+| --- | --- | ---: | --- |
+| SMTP | `mail.infomaniak.com` | 465 | TLS |
+| IMAP | `mail.infomaniak.com` | 993 | TLS |
 
 ## Add a mailbox
 
-The credentials above let AgentSDR act for your domain. A mailbox is one address on that domain.
+After the administrator configures an address, open **Settings → Email → Mailboxes** and choose **Add mailbox**. Enter the exact configured address, then optionally set the display name and signature. Click **Connect & test**.
 
-<Steps>
-  <Step title="Open Mailboxes">
-    Go to **Settings → Email → Mailboxes** and click **Add mailbox**. Until Google is connected this page shows the Connect prompt instead.
-  </Step>
-  <Step title="Enter the address">
-    The dialog is titled **Add a mailbox**.
+The test authenticates to SMTP and opens IMAP INBOX read-only. It sends no email and does not mark messages as read. If the address is not configured for your organization, or either server rejects the credentials, the mailbox is not connected.
 
-    - **Email address** (required): a Google Workspace address covered by your domain-wide delegation.
-    - **Display name** (optional): the name recipients see beside the address.
-    - **Signature** (optional): added to every send from this mailbox.
-  </Step>
-  <Step title="Connect and test">
-    Click **Connect & test**. AgentSDR calls Gmail as that address. If it works you see **Mailbox connected**. If not, **The connection test failed** shows Google's reason and you can click **Try again**.
-  </Step>
-</Steps>
+An address can belong to only one organization. Use the row menu to retest the connection, send a deliberate test email, change sending hours or signature, or remove the mailbox. A test email is a real send: use only an address you control.
 
-An address can belong to only one organization. If it is already connected elsewhere, the dialog says so.
+## Reply sync
 
-## Read the Mailboxes table
+The single-instance scheduler polls configured connected mailboxes about once a minute. On first connection, reception starts at the current end of INBOX; older mail is not imported. New messages are fetched read-only in UID order. If IMAP reports a changed UIDVALIDITY, sync stops and preserves the cursor rather than silently skipping mail.
 
-Each row shows a status, how many emails went out today against the mailbox's daily limit, and its sending hours.
+Infomaniak mail sent through AgentSDR is recorded in the app but is not copied into the remote Sent folder. The current integration does not synchronize read/delete state or attachments. See [Email inbox](/email/inbox) for how replies are handled.
 
-| Status | Meaning |
-| --- | --- |
-| **Connected** | Can send. |
-| **Failed** | The last connection test failed. The error appears under the address; click **Test again**. |
-| **Connecting** | The first test has not finished. |
-| **Disabled** | Not sending. |
+## Sending limits and signatures
 
-Only **Connected** mailboxes send. The cards above the table summarise **Connected**, **Needs attention**, **Sent today** and **Left today** (daily limits of connected mailboxes minus what they sent). Failed mailboxes are sorted to the top.
-
-Use the **...** menu on a row for **Test connection**, **Send test email** (connected mailboxes only), **Sending hours**, **Signature** and **Remove mailbox**. Removing a mailbox stops it sending, and emails scheduled from it do not go out.
-
-## Daily limit
-
-A new mailbox starts with the organization's **Emails per day, per mailbox** rule, which defaults to 30 (allowed 1 to 200). The table shows each mailbox's sent-today count against its own limit, and the queue never schedules more than that limit in a day.
-
-The page warns above about 50 a day from one Google Workspace mailbox, because deliverability usually drops and Google may throttle it. New mailboxes should start low. You change the default under [Sending rules](/workspace/sending-rules).
-
-<Note>
-The mailbox table does not currently have a control for editing one mailbox's limit. The limit is copied from the organization rule when the mailbox is added.
-</Note>
-
-## Signature
-
-Choose **Signature** on a mailbox to edit it. It is plain text, such as a name and title. In a sequence, put `%signature%` where it should appear; if the email body has no placeholder, the signature is appended at the end. If the mailbox has no signature, the placeholder is removed rather than sent literally.
-
-## Sending hours
-
-Choose **Sending hours** on a mailbox. Set a **Timezone**, then turn on the **Days** you want and a start and end time for each. The mailbox only sends inside this window, and emails due outside it wait for the next open slot. If every day is off, the mailbox will not send at all. A day whose end is before its start is treated as an overnight window.
-
-New mailboxes copy the organization's default: Monday to Friday, 09:00 to 18:00, in `Asia/Kolkata` unless you change it in [Sending rules](/workspace/sending-rules). Changing the default does not rewrite mailboxes that already exist.
-
-Between sends, each mailbox also waits a random gap, 18 to 24 minutes by default. Sending more often than every 10 minutes from one mailbox looks automated to spam filters.
-
-## Related
+A new mailbox copies the organization's email sending limit and hours. Change its signature or sending hours from the mailbox row menu. Keep daily volumes conservative and review the organization's [sending rules](/workspace/sending-rules) before enabling a campaign.
 
 <CardGroup cols={2}>
   <Card title="Email campaigns" icon="send" href="/email/campaigns">
-    Build a sequence and send it from your mailboxes.
+    Build a sequence and send it from configured mailboxes.
   </Card>
   <Card title="Inbox" icon="inbox" href="/email/inbox">
-    Where replies arrive.
+    Review incoming replies and CRM follow-ups.
   </Card>
   <Card title="Sending rules" icon="settings" href="/workspace/sending-rules">
     Default limits, gaps and hours.
   </Card>
-  <Card title="Google Workspace setup" icon="plug" href="/integrations/google-workspace">
-    Step by step: Cloud project, service account, domain-wide delegation, and reply sync.
+  <Card title="Infomaniak mailboxes" icon="plug" href="/infomaniak">
+    Server-side credentials and deployment configuration.
   </Card>
 </CardGroup>

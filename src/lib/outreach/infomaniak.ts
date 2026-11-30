@@ -3,8 +3,8 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
 import { infomaniakMailbox } from "./infomaniakConfig";
-import type { InboundMessage, MailboxConnectionTest, SendEmailParams, SendEmailResult } from "./gmail";
-import { buildRawEmailMessage } from "./gmail";
+import type { InboundMessage, MailboxConnectionTest, SendEmailParams, SendEmailResult } from "./emailTransport";
+import { buildRawEmailMessage } from "./emailTransport";
 import { parseAddressHeader } from "./addressHeader";
 
 function credentials(address: string) {
@@ -66,7 +66,7 @@ export async function sendInfomaniakEmail(params: SendEmailParams): Promise<Send
   const transport = smtp(params.from);
   try {
     // SMTP recipients are in the envelope; Bcc MUST NOT appear in delivered MIME.
-    const raw = await buildRawEmailMessage(params, false);
+    const raw = await buildRawEmailMessage(params);
     // A raw SMTP transport otherwise invents a different bookkeeping ID.
     const messageId = (await simpleParser(raw)).messageId;
     if (!messageId) throw new Error("Composed SMTP message has no Message-ID");
@@ -75,7 +75,7 @@ export async function sendInfomaniakEmail(params: SendEmailParams): Promise<Send
       envelope: { from: params.from, to: [...params.to, ...(params.cc ?? []), ...(params.bcc ?? [])] }, raw,
     });
     // A partly accepted delivery must not be retried in its entirety.
-    // Match the existing Gmail adapter's accepted-send semantics.
+    // Treat any accepted recipient as a successful SMTP send; partial acceptance must not be retried.
     if (!result.accepted?.length) throw new Error("Infomaniak did not accept any recipients");
     return { id: messageId, messageId, threadId: params.threadId ?? params.references?.[0] ?? messageId };
   } finally { transport.close(); }

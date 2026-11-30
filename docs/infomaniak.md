@@ -1,8 +1,8 @@
 # Infomaniak mailboxes (self-hosted extension)
 
-This branch adds SMTP sending and IMAP reply polling for multiple Infomaniak
-mailboxes without Google Workspace or a forwarding service. Google Workspace
-accounts keep their existing provider. No database migration is required.
+This branch uses Infomaniak SMTP sending and IMAP reply polling for every
+email mailbox, without Google Workspace or a forwarding service. No database
+migration is required.
 
 ## Set up
 

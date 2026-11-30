@@ -2,7 +2,7 @@ import { infomaniakMailbox } from "./infomaniakConfig";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mailboxes } from "./schema";
-import { testMailboxConnection } from "./gmail";
+import { testMailboxConnection } from "./emailTransport";
 import { channelRules } from "@/lib/channels/rules.server";
 import { mailboxHoursFromWeekly } from "./workingHours";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
@@ -21,9 +21,9 @@ export type ConnectMailboxResult =
   | { ok: false; error: string };
 
 /**
- * Adds (or re-tests) a mailbox: stores the row, calls Gmail to verify our
- * service account can actually impersonate this address, then records the
- * outcome. This is the entire "connect" flow — no OAuth screen, no password.
+ * Adds (or re-tests) a mailbox: stores the row, tests the configured
+ * Infomaniak SMTP/IMAP credentials, then records the outcome. Passwords stay
+ * in the server-side secret file and are never submitted by the browser.
  */
 export async function connectMailbox(input: {
   emailAddress: string;
@@ -42,7 +42,7 @@ export async function connectMailbox(input: {
     .where(and(inOrg(mailboxes), eq(mailboxes.emailAddress, emailAddress)))
     .limit(1);
   if (!existing) {
-    // A Gmail mailbox belongs to exactly one organization (email_address is
+    // A mailbox belongs to exactly one organization (email_address is
     // globally unique), so one already connected elsewhere cannot be added.
     const [elsewhere] = await db
       .select({ id: mailboxes.id })

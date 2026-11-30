@@ -96,7 +96,7 @@ export const CHANNEL_RULES = {
       min: 1,
       max: 200,
       safe: { above: 50 },
-      warning: "Above about 50 a day from one Google Workspace mailbox, deliverability usually drops and Google may throttle it.",
+      warning: "Above about 50 a day from one mailbox, deliverability may drop and the mail provider may throttle it.",
       override: "Each mailbox can set its own limit in Email → Accounts.",
     },
     {

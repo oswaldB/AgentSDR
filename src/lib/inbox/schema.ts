@@ -62,7 +62,7 @@ export type InboundEventLogStep = {
   message: string;
 };
 
-/** Durable provider-delivery audit log shared by Gmail and LinkedIn ingest. */
+/** Durable provider-delivery audit log shared by email and LinkedIn ingest. */
 export const inboundEvents = pgTable("crm_webhook_events", {
   organizationId: uuid("organization_id")
     .notNull()

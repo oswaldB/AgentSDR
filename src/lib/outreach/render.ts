@@ -128,8 +128,8 @@ const LINK_PATTERN =
  * Converts a plain-text body into HTML: escapes it, turns URLs and email
  * addresses into real anchors, and preserves line breaks.
  *
- * This exists because Gmail sends were passing the plain-text body straight
- * through as the HTML part (`html ?? text` in gmail.ts), so newlines collapsed
+ * This exists because the SMTP transport uses `html ?? text` as a fallback,
+ * so a plain-text body would be interpreted as HTML and newlines would collapse
  * and every URL — the unsubscribe link included — arrived as unclickable text.
  */
 export function toHtmlBody(text: string): string {

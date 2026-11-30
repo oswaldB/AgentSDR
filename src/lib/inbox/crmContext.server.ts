@@ -7,7 +7,7 @@
  * email: crm_leads.email ↔ people.email, case-insensitively, then the
  * Person's record on the default pipeline — the same join the list query
  * uses. Every active email conversation on that record is with this Person,
- * so the only question is which thread: prefer the conversation whose Gmail
+ * so the only question is which thread: prefer the conversation whose email
  * thread id appears on one of the contact's stored messages, then the one
  * keyed by the contact's email, then the one on the contact's mailbox. Read
  * src/lib/crm/conversations.ts for why a conversation can carry a thread id,

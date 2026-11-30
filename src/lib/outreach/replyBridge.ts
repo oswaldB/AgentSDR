@@ -1,4 +1,4 @@
-/** Stores Gmail mail in Master Inbox and routes known contacts into CRM. */
+/** Stores inbound email in Master Inbox and routes known contacts into CRM. */
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
@@ -6,7 +6,7 @@ import { type StepLogger } from "@/lib/debugLog";
 import { htmlToPlainText, looksLikeHtml } from "@/lib/email/htmlToText";
 import { outreachLeads } from "./schema";
 import { suppressEmailOutreach } from "./suppression";
-import type { InboundMessage } from "./gmail";
+import type { InboundMessage } from "./emailTransport";
 import { upsertPerson, withLeadTransaction } from "@/lib/leads/records";
 import { people } from "@/lib/leads/schema";
 import { crmConversations } from "@/lib/crm/schema";

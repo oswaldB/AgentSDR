@@ -33,8 +33,8 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
  * row's config carries `platformKey`, so neither the integrations nor the AI
  * listings (which filter on their own markers) ever pick it up.
  *
- * Reads are cached in-process for CACHE_TTL_MS: the Unipile client and the
- * Gmail sender sit on hot paths, and a DB round trip plus an AES-GCM decrypt
+ * Reads are cached in-process for CACHE_TTL_MS: clients sit on hot paths,
+ * and a DB round trip plus an AES-GCM decrypt
  * per call is waste. Saving or disconnecting clears this process's cache;
  * another instance picks the change up within the TTL.
  *
@@ -299,14 +299,6 @@ function normalize<K extends PlatformKey>(key: K, raw: Record<string, string>): 
       baseUrl,
       apiKey: text("apiKey"),
       notifySecret: text("notifySecret"),
-    };
-    return value as PlatformCredentials[K];
-  }
-  if (key === "google") {
-    const value: PlatformCredentials["google"] = {
-      clientEmail: text("clientEmail"),
-      privateKey: text("privateKey"),
-      gmailWatchTopic: text("gmailWatchTopic"),
     };
     return value as PlatformCredentials[K];
   }

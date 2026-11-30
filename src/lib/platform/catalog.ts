@@ -1,7 +1,8 @@
 /**
  * Platform integrations: the services AgentSDR itself runs on — Unipile for
- * LinkedIn and WhatsApp, Google Workspace for Gmail, Cloudflare R2 for call
- * recordings, Langfuse for the AI's prompts and traces. Each is connected once per organization from the Connection
+ * LinkedIn and WhatsApp, Cloudflare R2 for call recordings, Langfuse for the
+ * AI's prompts and traces. Email uses its dedicated Infomaniak SMTP/IMAP adapter.
+ * Each platform is connected once per organization from the Connection
  * page of the channel it powers (PLATFORM_SETTINGS_HREF), and a feature works
  * only while its integration is connected. None of them is read from env.
  *
@@ -16,7 +17,7 @@
 
 import { docsPageUrl } from "@/lib/support";
 
-export type PlatformKey = "unipile" | "google" | "r2" | "gologin" | "calcom" | "langfuse" | "elevenlabs";
+export type PlatformKey = "unipile" | "r2" | "gologin" | "calcom" | "langfuse" | "elevenlabs";
 
 /** The decrypted credential object stored for each platform. */
 export type PlatformCredentials = {
@@ -29,14 +30,6 @@ export type PlatformCredentials = {
      * every webhook. Generated on first save when left empty.
      */
     notifySecret: string;
-  };
-  google: {
-    /** The service account's email, …@….iam.gserviceaccount.com. */
-    clientEmail: string;
-    /** PEM, -----BEGIN PRIVATE KEY----- … -----END PRIVATE KEY-----. */
-    privateKey: string;
-    /** Pub/Sub topic Gmail publishes new-mail notifications to. Empty means replies are not picked up. */
-    gmailWatchTopic: string;
   };
   r2: {
     accountId: string;
@@ -119,8 +112,6 @@ export type PlatformIntegration = {
   };
 };
 
-const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.send,https://www.googleapis.com/auth/gmail.readonly";
-
 export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
   {
     key: "unipile",
@@ -164,72 +155,6 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
         secret: true,
       },
     ],
-  },
-  {
-    key: "google",
-    name: "Google Workspace",
-    description: "Sends and reads Gmail through a service account with domain-wide delegation.",
-    enables: ["Email accounts", "Email campaigns and reply sync"],
-    websiteUrl: "https://workspace.google.com",
-    iconUrl: "/Integrations - Icon/google.svg",
-    guideUrl: docsPageUrl("integrations/google-workspace"),
-    docsUrl: "https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority",
-    setupSteps: [
-      "In the Google Cloud console, open APIs & Services → Library and enable the Gmail API.",
-      "Open IAM & Admin → Service accounts → Create service account. It needs no roles.",
-      "Open the new service account → Keys → Add key → Create new key → JSON. A key file downloads.",
-      {
-        text: "In the Google Admin console, open Security → Access and data control → API controls → Manage domain-wide delegation → Add new. Paste the service account's Client ID (on its Details tab) and these scopes:",
-        copy: GMAIL_SCOPES,
-      },
-      "Upload the key file below to fill in the fields, or copy each value in by hand.",
-    ],
-    fields: [
-      {
-        key: "clientEmail",
-        label: "Service account email",
-        placeholder: "agentsdr@my-project.iam.gserviceaccount.com",
-        help: "Google Cloud console → IAM & Admin → Service accounts, in the Email column. It ends in .iam.gserviceaccount.com.",
-        inputType: "text",
-        required: true,
-        secret: false,
-      },
-      {
-        key: "privateKey",
-        label: "Private key",
-        placeholder: "-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----",
-        help: "Google only gives this out inside a JSON key file (service account → Keys → Add key → Create new key → JSON). Upload that file above, or open it and copy the private_key value, from -----BEGIN to END PRIVATE KEY-----.",
-        inputType: "textarea",
-        required: true,
-        secret: true,
-      },
-      {
-        key: "gmailWatchTopic",
-        label: "Gmail Pub/Sub topic",
-        placeholder: "projects/my-project/topics/agentsdr-inbox",
-        help: "Google Cloud console → Pub/Sub → Topics: create a topic, give gmail-api-push@system.gserviceaccount.com the Pub/Sub Publisher role on it, and copy its full name. Sending works without it, but email replies are not picked up.",
-        inputType: "text",
-        required: false,
-        secret: false,
-      },
-    ],
-    keyFile: {
-      label: "Upload key file",
-      accept: "application/json,.json",
-      read: (text) => {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          throw new Error("That file is not a Google key file (it is not JSON).");
-        }
-        const key = (parsed ?? {}) as Record<string, unknown>;
-        if (key.type !== "service_account" || typeof key.client_email !== "string" || typeof key.private_key !== "string") {
-          throw new Error("That file is not a service account key file. Download one from the service account's Keys tab.");
-        }
-        return { clientEmail: key.client_email, privateKey: key.private_key };
-      },
-    },
   },
   {
     key: "r2",

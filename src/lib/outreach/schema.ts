@@ -42,11 +42,7 @@ export const DEFAULT_WORKING_HOURS: WorkingHours = {
   },
 };
 
-/**
- * A sending inbox connected via our Google service account's domain-wide
- * delegation — connecting a mailbox is just naming an email address the
- * service account is authorized to impersonate (no per-mailbox OAuth/password).
- */
+/** A sending inbox backed by organization-scoped Infomaniak SMTP/IMAP credentials. */
 export const mailboxes = pgTable("outreach_mailboxes", {
   organizationId: uuid("organization_id")
     .notNull()
@@ -57,7 +53,7 @@ export const mailboxes = pgTable("outreach_mailboxes", {
   status: text("status").notNull().default("connecting").$type<MailboxStatus>(),
   lastError: text("last_error"),
   lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
-  /** Gmail History API cursor — set once the first successful sync/watch runs. */
+  /** IMAP UIDVALIDITY/UID cursor; stored in the legacy `last_history_id` column. */
   lastHistoryId: text("last_history_id"),
   dailySendLimit: integer("daily_send_limit").notNull().default(30),
   todayEmailsSent: integer("today_emails_sent").notNull().default(0),

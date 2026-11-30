@@ -10,7 +10,6 @@ import { startTrackedJob } from "@/lib/linkedin/jobTracker";
 import { serializeError } from "@/lib/linkedin/serializeError";
 import { migrationMutationBlockReason } from "@/lib/migration/controls";
 import { buildMailboxQueues } from "@/lib/outreach/buildQueue";
-import { renewMailboxWatches } from "@/lib/outreach/mailboxWatch";
 import { lastStarts } from "./claims";
 import { rolloverJobName } from "./schedules";
 import { latestDailySlot } from "./slots";
@@ -21,8 +20,7 @@ import { latestDailySlot } from "./slots";
  * at, stored with the other organization defaults in channel_settings), it
  *
  *   a. builds the organization's email send queues (buildQueue.ts),
- *   b. renews its mailboxes' Gmail push watches (mailboxWatch.ts),
- *   c. resets its LinkedIn accounts' daily limits (resetDailyLimits).
+ *   b. resets its LinkedIn accounts' daily limits (resetDailyLimits).
  *
  * Its slot is the instant the organization's current day began, so a
  * claim key is (`daily-rollover:<organization id>`, that instant) — DST-safe,
@@ -56,7 +54,7 @@ export async function organizationDays(now: Date): Promise<OrganizationDay[]> {
   });
 }
 
-/** Runs the three parts for one organization; each part's failure is reported, none stops the others. */
+/** Runs both parts for one organization; each part's failure is reported, none stops the other. */
 export async function runDailyRollover(organizationId: string): Promise<{ summary: string; error: string | null }> {
   const notes: string[] = [];
   const errors: string[] = [];
@@ -69,21 +67,8 @@ export async function runDailyRollover(organizationId: string): Promise<{ summar
     errors.push(`email queue: ${serializeError(error)}`);
   }
 
-  // b and c are skipped whenever the proxy would refuse their endpoints to an
-  // external cron (PEOPLE_MIGRATION_MODE, PAUSE_CAMPAIGN_MUTATIONS).
-  const watchBlocked = migrationMutationBlockReason("/api/outreach/mailboxes/watch", "POST");
-  if (watchBlocked) {
-    notes.push("gmail watch: paused");
-  } else {
-    try {
-      const watch = await renewMailboxWatches({ organizationIds: [organizationId] });
-      const failed = watch.results.filter((r) => !r.ok).length;
-      notes.push(`gmail watch: ${watch.results.length - failed} renewed${failed ? `, ${failed} failed` : ""}${watch.skipped.length ? ` (${watch.skipped[0].reason})` : ""}`);
-    } catch (error) {
-      errors.push(`gmail watch: ${serializeError(error)}`);
-    }
-  }
-
+  // LinkedIn resets are skipped whenever the proxy would refuse the endpoint
+  // to an external cron (PEOPLE_MIGRATION_MODE, PAUSE_CAMPAIGN_MUTATIONS).
   const resetBlocked = migrationMutationBlockReason("/api/linkedin/jobs/reset-daily-limits", "POST");
   if (resetBlocked) {
     notes.push("linkedin reset: paused");
@@ -103,7 +88,7 @@ export async function runDailyRollover(organizationId: string): Promise<{ summar
 }
 
 /**
- * For the daily endpoints (build-queue, mailboxes/watch, reset-daily-limits)
+ * For the daily endpoints (build-queue, reset-daily-limits)
  * called by an external cron while the in-process scheduler runs: which
  * organizations still await today's rollover (the endpoint does its part for
  * them) and which have already rolled over today (skipped, so nothing is

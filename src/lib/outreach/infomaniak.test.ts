@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configuredInfomaniakMailboxes, hasInfomaniakMailboxes, infomaniakMailbox } from "./infomaniakConfig";
 import { runInOrganization } from "@/lib/tenancy/scope";
-import { buildRawEmailMessage } from "./gmail";
+import { buildRawEmailMessage } from "./emailTransport";
 import { imapCursor, parseImapCursor, readInfomaniakInbox } from "./infomaniak";
 
 const original = process.env.INFOMANIAK_MAILBOXES_FILE;
@@ -19,7 +19,7 @@ afterAll(() => {
 function configure(value: unknown) { writeFileSync(path, JSON.stringify(value)); process.env.INFOMANIAK_MAILBOXES_FILE = path; }
 
 describe("Infomaniak mailbox isolation", () => {
-  test("unconfigured installs retain the Google-only path", () => {
+  test("unconfigured installs have no email mailboxes", () => {
     delete process.env.INFOMANIAK_MAILBOXES_FILE;
     expect(configuredInfomaniakMailboxes()).toEqual([]);
     expect(runInOrganization("a", () => hasInfomaniakMailboxes())).toBe(false);
@@ -49,17 +49,13 @@ describe("Infomaniak mailbox isolation", () => {
 
 describe("SMTP delivery headers", () => {
   test("strips Bcc from SMTP MIME, retains Cc and RFC threading", async () => {
-    const raw = await buildRawEmailMessage({ from: "sender@example.com", to: ["to@example.com"], cc: ["cc@example.com"], bcc: ["hidden@example.com"], subject: "Test", text: "Body", inReplyTo: "<prior@example.com>", references: ["<root@example.com>", "<prior@example.com>"] }, false);
+    const raw = await buildRawEmailMessage({ from: "sender@example.com", to: ["to@example.com"], cc: ["cc@example.com"], bcc: ["hidden@example.com"], subject: "Test", text: "Body", inReplyTo: "<prior@example.com>", references: ["<root@example.com>", "<prior@example.com>"] });
     const headers = raw.toString().split(/\r?\n\r?\n/, 1)[0];
     expect(headers).not.toMatch(/^Bcc:/mi);
     expect(headers).not.toContain("hidden@example.com");
     expect(headers).toMatch(/^Cc: cc@example.com/mi);
     expect(headers).toContain("In-Reply-To: <prior@example.com>");
     expect(headers).toContain("References: <root@example.com> <prior@example.com>");
-  });
-  test("Gmail's raw API keeps Bcc by default", async () => {
-    const raw = await buildRawEmailMessage({ from: "sender@example.com", to: ["to@example.com"], bcc: ["hidden@example.com"], subject: "Test", text: "Body" });
-    expect(raw.toString()).toMatch(/^Bcc: hidden@example.com/mi);
   });
 });
 
@@ -68,7 +64,7 @@ describe("IMAP cursor identity", () => {
     expect(parseImapCursor(imapCursor("123456789", 42))).toEqual({ validity: "123456789", uid: 42 });
     expect(parseImapCursor("imap:123:0").uid).toBe(0);
   });
-  test("rejects Gmail and malformed cursors instead of resetting silently", () => {
+  test("rejects legacy and malformed cursors instead of resetting silently", () => {
     for (const value of ["98765", "imap:123:-1", "imap:abc:1", "imap:123:90071992547409999"]) {
       expect(() => parseImapCursor(value)).toThrow("Invalid IMAP cursor");
     }
