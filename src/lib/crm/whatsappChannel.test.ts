@@ -15,7 +15,7 @@ describe("CRM channels", () => {
     expect(isCrmChannel("sms")).toBe(false);
     expect(isCrmChannel(null)).toBe(false);
     expect(CRM_CHANNELS.map(crmChannelLabel)).toEqual(["Email", "LinkedIn", "WhatsApp"]);
-    expect(CRM_CHANNELS.map(crmChannelSendProvider)).toEqual(["gmail", "unipile", "unipile"]);
+    expect(CRM_CHANNELS.map(crmChannelSendProvider)).toEqual(["email", "unipile", "unipile"]);
     expect(CRM_CHANNELS.map(crmChannelHasSubject)).toEqual([true, false, false]);
   });
 });

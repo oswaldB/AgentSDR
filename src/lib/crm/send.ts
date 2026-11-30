@@ -4,8 +4,7 @@ import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { people } from "@/lib/leads/schema";
 import { connections as linkedinConnections, messages as linkedinMessages } from "@/lib/linkedin/schema";
-import { isPlatformConnected, isPlatformNotConnectedError } from "@/lib/platform/credentials";
-import { sendEmail } from "@/lib/outreach/gmail";
+import { sendEmail } from "@/lib/outreach/emailTransport";
 import { sendMessage as sendLinkedInMessage } from "@/services/unipile.service";
 import {
   deliverWhatsappFromCrm,
@@ -53,7 +52,8 @@ import {
 import { workflowStateAfterOffScriptSend } from "./manualOutbound";
 
 export type NormalizedCrmSendResult = {
-  provider: "gmail" | "unipile";
+  /** "gmail" is accepted only for historical attempts; new email sends use "email". */
+  provider: "email" | "gmail" | "unipile";
   providerMessageId: string | null;
   providerThreadId: string | null;
   rfcMessageId: string | null;
@@ -81,7 +81,7 @@ export type CrmSendAdapterInput = {
 
 const RFC_MESSAGE_ID = /^<[^<>\s@]+@[^<>\s@]+>$/;
 
-/** True for an RFC 5322 Message-ID such as `<abc@mail.example.com>`; false for a bare Gmail API id. */
+/** True for an RFC 5322 Message-ID such as `<abc@mail.example.com>`; false for a provider-specific ID. */
 export function isRfcMessageId(value: unknown): value is string {
   return typeof value === "string" && RFC_MESSAGE_ID.test(value.trim());
 }
@@ -148,8 +148,8 @@ export class DefiniteCrmSendError extends Error {
 }
 
 function providerErrorIsDefinite(error: unknown): boolean {
-  // Nothing was submitted: the platform was never connected.
-  if (error instanceof DefiniteCrmSendError || isPlatformNotConnectedError(error)) return true;
+  // Nothing was submitted: the request failed a local preflight check.
+  if (error instanceof DefiniteCrmSendError) return true;
   if (!error || typeof error !== "object") return false;
   const value = error as { code?: unknown; status?: unknown; response?: { status?: unknown } };
   const status = Number(value.status ?? value.response?.status ?? value.code);
@@ -158,7 +158,7 @@ function providerErrorIsDefinite(error: unknown): boolean {
 
 export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
   if (input.channel === "email") {
-    if (!infomaniakMailbox(input.accountRef) && !(await isPlatformConnected("google"))) throw new DefiniteCrmSendError("Google Workspace is not connected — connect it in Settings → Email → Connection");
+    if (!infomaniakMailbox(input.accountRef)) throw new DefiniteCrmSendError("This mailbox is not configured for Infomaniak in this organization");
     if (!input.recipientEmail) throw new DefiniteCrmSendError("The Person has no Email address");
     if (!input.subject) throw new DefiniteCrmSendError("Email subject is required");
     const result = await sendEmail({
@@ -174,7 +174,7 @@ export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
       threadId: input.providerThreadId ?? undefined,
     });
     return {
-      provider: "gmail",
+      provider: "email",
       providerMessageId: result.id,
       providerThreadId: result.threadId,
       rfcMessageId: result.messageId,
@@ -406,7 +406,7 @@ async function finishSuccessfulSend(
     const now = new Date();
     // A WhatsApp conversation without a chat yet gets the one the send opened,
     // so the lead's reply (keyed by chat) lands on this conversation; likewise
-    // an email conversation without a Gmail thread (one a step switched to
+    // an email conversation without a thread (one a step switched to
     // email opened, stepChannel.ts) gets the thread its first message started,
     // so later sends continue it. Skipped when another conversation already
     // holds that thread, rather than tripping the (channel, account, thread)
@@ -489,7 +489,7 @@ async function finishSuccessfulSend(
         .where(and(eq(whatsappMessages.id, whatsappMessageId), isNull(whatsappMessages.crmConversationMessageId)));
     }
     // The email Master Inbox is a read surface in the same way: it only ever
-    // stored inbound Gmail traffic (replyBridge.ts), so a CRM send would
+    // stored inbound email traffic (replyBridge.ts), so a CRM send would
     // otherwise be missing from the thread the operator replied from. Mirror
     // it onto the contact keyed by the recipient's address; the key matches
     // the CRM message's, so a retried completion cannot write it twice.
@@ -715,7 +715,7 @@ export async function reconcileDeliveryUncertain(input: {
       personId: scope.record.personId,
       request,
     }, {
-      provider: scope.attempt.provider as "gmail" | "unipile",
+      provider: scope.attempt.provider as "email" | "gmail" | "unipile",
       providerMessageId: input.providerMessageId ?? scope.attempt.providerMessageId,
       providerThreadId: request.providerThreadId,
       rfcMessageId: scope.attempt.providerRequestId,

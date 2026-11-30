@@ -28,10 +28,10 @@ export function crmChannelLabel(channel: CrmChannel): string {
 }
 
 /** Who delivers a CRM draft on this channel (crm_send_attempts.provider). */
-export function crmChannelSendProvider(channel: CrmChannel): "gmail" | "unipile" {
+export function crmChannelSendProvider(channel: CrmChannel): "email" | "unipile" {
   switch (channel) {
     case "email":
-      return "gmail";
+      return "email";
     case "linkedin":
     case "whatsapp":
       return "unipile";
