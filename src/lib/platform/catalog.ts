@@ -349,7 +349,6 @@ export const OPENROUTER_ICON_URL = "/Integrations - Icon/openrouter.svg";
  * screens pass their own page to RequiresPlatform.
  */
 export const PLATFORM_SETTINGS_HREF: Record<PlatformKey, string> = {
-  google: "/settings/email-connection",
   unipile: "/settings/linkedin-connection",
   r2: "/settings/whatsapp-connection",
   gologin: "/settings/whatsapp-connection",
@@ -360,7 +359,6 @@ export const PLATFORM_SETTINGS_HREF: Record<PlatformKey, string> = {
 
 /** Where that page sits in the Settings sidebar, for messages. */
 export const PLATFORM_SETTINGS_LABEL: Record<PlatformKey, string> = {
-  google: "Settings → Email → Connection",
   unipile: "Settings → LinkedIn → Connection",
   r2: "Settings → WhatsApp → Integrations",
   gologin: "Settings → WhatsApp → Integrations",
