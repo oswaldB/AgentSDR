@@ -50,8 +50,13 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   try {
     return await withOrgContext(_req, async () => {
       const { id } = await params;
-      await deleteMailbox(id);
-      return NextResponse.json({ ok: true });
+      try {
+        const deleted = await deleteMailbox(id);
+        if (!deleted) return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
+        return NextResponse.json({ ok: true });
+      } catch {
+        return NextResponse.json({ error: "Mailbox could not be removed safely. Refresh the page and try again." }, { status: 409 });
+      }
     });
   } catch (error) {
     const response = authContextErrorResponse(error);

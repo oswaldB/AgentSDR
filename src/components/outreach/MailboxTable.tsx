@@ -129,14 +129,24 @@ function MailboxTableRow({ mailbox }: { mailbox: Mailbox }) {
   async function handleDelete() {
     const ok = await dialogs.confirm({
       title: "Remove mailbox?",
-      description: `${mailbox.emailAddress} will stop sending. Scheduled emails from it will not go out.`,
+      description: `${mailbox.emailAddress} will stop sending. Pending sends are canceled, new leads return to the mailbox pool, and follow-ups tied to it stop. Sent history is kept.`,
+
       confirmLabel: "Remove mailbox",
       variant: "error",
     });
     if (!ok) return;
     setBusy(true);
     try {
-      await fetch(`/api/outreach/mailboxes/${mailbox.id}`, { method: "DELETE" });
+      const response = await fetch(`/api/outreach/mailboxes/${mailbox.id}`, { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok !== true) {
+        await dialogs.alert({
+          title: "Could not remove mailbox",
+          description: typeof data.error === "string" ? data.error : "The server did not remove this mailbox. Please refresh and try again.",
+          variant: "error",
+        });
+        return;
+      }
       router.refresh();
     } finally {
       setBusy(false);

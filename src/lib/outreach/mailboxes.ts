@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { encryptIntegrationCredential } from "@/lib/integrations/credentials";
 import { channelRules } from "@/lib/channels/rules.server";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { testMailboxConnection } from "./emailTransport";
-import { infomaniakMailboxCredentials, mailboxes } from "./schema";
+import { infomaniakMailboxCredentials, mailboxes, outreachEmails, outreachLeads, outreachMailboxQueue } from "./schema";
 import { mailboxHoursFromWeekly } from "./workingHours";
 
 export async function listMailboxes() {
@@ -124,6 +124,33 @@ export async function updateMailboxPassword(id: string, password: string): Promi
   return testAndRecord(mailbox);
 }
 
-export async function deleteMailbox(id: string) {
-  await db.delete(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, id)));
+export async function deleteMailbox(id: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [mailbox] = await tx.select({ id: mailboxes.id }).from(mailboxes)
+      .where(and(inOrg(mailboxes), eq(mailboxes.id, id))).limit(1).for("update");
+    if (!mailbox) return false;
+
+    // Preserve history, release pending leads for another sender, and cancel
+    // in-progress follow-ups tied to the removed sender before deleting it.
+    await tx.delete(outreachMailboxQueue).where(eq(outreachMailboxQueue.mailboxId, id));
+    await tx.update(outreachEmails).set({
+      status: "failed",
+      error: "Mailbox removed before send",
+      mailboxId: null,
+    }).where(and(eq(outreachEmails.mailboxId, id), eq(outreachEmails.status, "scheduled")));
+    await tx.update(outreachEmails).set({ mailboxId: null }).where(eq(outreachEmails.mailboxId, id));
+    await tx.update(outreachLeads).set({
+      mailboxId: null,
+      sequenceStatus: "sequence_completed",
+      nextSendAt: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(outreachLeads.mailboxId, id),
+      inArray(outreachLeads.sequenceStatus, ["initial_sent", "in_follow_up"]),
+    ));
+    await tx.update(outreachLeads).set({ mailboxId: null, updatedAt: new Date() })
+      .where(eq(outreachLeads.mailboxId, id));
+    await tx.delete(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, id)));
+    return true;
+  });
 }
