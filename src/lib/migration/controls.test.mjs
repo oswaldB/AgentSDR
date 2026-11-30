@@ -45,6 +45,14 @@ describe("People migration operational controls", () => {
     expect(migrationMutationBlockReason("/api/linkedin/campaigns", "GET", env)).toBeNull();
   });
 
+  test("allows only an exact mailbox removal through the campaign mutation pause", () => {
+    const env = { PEOPLE_MIGRATION_MODE: "true" };
+    const mailboxPath = "/api/outreach/mailboxes/123e4567-e89b-12d3-a456-426614174000";
+    expect(migrationMutationBlockReason(mailboxPath, "DELETE", env)).toBeNull();
+    expect(migrationMutationBlockReason(mailboxPath, "PATCH", env)).toBeString();
+    expect(migrationMutationBlockReason(`${mailboxPath}/send-test`, "DELETE", env)).toBeString();
+  });
+
   test("mutation-only pause remains active during selective worker canaries", () => {
     const env = { PEOPLE_MIGRATION_MODE: "false", PAUSE_CAMPAIGN_MUTATIONS: "true" };
     expect(migrationMutationBlockReason("/api/linkedin/campaigns", "POST", env)).toBeString();

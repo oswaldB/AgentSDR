@@ -56,6 +56,8 @@ export function isMigrationControlPaused(
   return isPeopleMigrationMode(env) || enabled(env[CONTROL_ENV[control]]);
 }
 
+const SAFE_MAILBOX_DELETE_PATH = /^\/api\/outreach\/mailboxes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const BLOCKED_MUTATION_PREFIXES = [
   "/api/grid/tables/", // enrichment runs and grid-to-campaign enrollment
   "/api/linkedin/campaigns",
@@ -79,7 +81,12 @@ export function migrationMutationBlockReason(
   env: Environment = process.env,
 ): string | null {
   if (!isPeopleMigrationMode(env) && !enabled(env.PAUSE_CAMPAIGN_MUTATIONS)) return null;
-  if (!["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) return null;
+  const verb = method.toUpperCase();
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(verb)) return null;
+  // A confirmed mailbox removal only disables sending and cancels its queued
+  // work; permit this exact route while the broader campaign mutation lock
+  // stays active. Password changes, retests, and test sends remain blocked.
+  if (verb === "DELETE" && SAFE_MAILBOX_DELETE_PATH.test(pathname)) return null;
   if (!BLOCKED_MUTATION_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
   return "Unified People migration is in progress; campaign and outbound changes are temporarily paused.";
 }
