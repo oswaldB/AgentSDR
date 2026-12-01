@@ -201,7 +201,7 @@ function PlatformCard({
 }
 
 /**
- * The prompts AgentSDR uploads to a Langfuse project when it is saved:
+ * The prompts Rahan uploads to a Langfuse project when it is saved:
  * how many it created, or why it could not. Saving again retries.
  */
 function LangfusePrompts({ upload }: { upload: LangfusePromptUpload | null }) {
@@ -222,10 +222,10 @@ function LangfusePrompts({ upload }: { upload: LangfusePromptUpload | null }) {
       </div>
       <p className="text-paragraph-xs text-text-sub-600">
         {upload?.status === "uploaded"
-          ? `On ${formatVerified(upload.at)} AgentSDR uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: AgentSDR uses the production version.`
+          ? `On ${formatVerified(upload.at)} Rahan uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: Rahan uses the production version.`
           : upload?.status === "failed"
             ? `${upload.message ?? "Langfuse did not take the prompts."} Edit and save the connection to try again.`
-            : "AgentSDR uploads its prompts when the connection is saved. Edit and save it to upload them."}
+            : "Rahan uploads its prompts when the connection is saved. Edit and save it to upload them."}
       </p>
     </section>
   );
@@ -234,7 +234,7 @@ function LangfusePrompts({ upload }: { upload: LangfusePromptUpload | null }) {
 type WebhookSetup = { endpoints: { key: string; label: string; url: string }[] | null; secret: string };
 
 /**
- * Unipile's webhooks, which AgentSDR registers itself on save: whether that
+ * Unipile's webhooks, which Rahan registers itself on save: whether that
  * worked, a way to run it again, and, on request, the URLs and the secret
  * for registering them by hand.
  */
@@ -305,10 +305,10 @@ function UnipileWebhooks({ registration }: { registration: UnipileWebhookRegistr
           </div>
           <p className="mt-1 text-paragraph-xs text-text-sub-600">
             {current?.status === "registered"
-              ? `AgentSDR registered them in your Unipile workspace on ${formatVerified(current.at)}, so replies, accepted invitations and WhatsApp messages arrive here.`
+              ? `Rahan registered them in your Unipile workspace on ${formatVerified(current.at)}, so replies, accepted invitations and WhatsApp messages arrive here.`
               : current?.message
                 ? current.message
-                : "AgentSDR registers them in your Unipile workspace, so replies, accepted invitations and WhatsApp messages arrive here."}
+                : "Rahan registers them in your Unipile workspace, so replies, accepted invitations and WhatsApp messages arrive here."}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">

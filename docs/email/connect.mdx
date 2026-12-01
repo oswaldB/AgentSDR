@@ -4,7 +4,7 @@ description: "Configure Infomaniak SMTP and IMAP mailboxes for campaigns and rep
 icon: "mail"
 ---
 
-AgentSDR uses Infomaniak SMTP to send mail and IMAP to receive replies. Google Workspace and Gmail are not used as the email transport.
+Rahan uses Infomaniak SMTP to send mail and IMAP to receive replies. Google Workspace and Gmail are not used as the email transport.
 
 ## Mailbox credentials
 
@@ -29,7 +29,7 @@ An address can belong to only one organization. Use the row menu to update the p
 
 The single-instance scheduler polls configured connected mailboxes about once a minute. On first connection, reception starts at the current end of INBOX; older mail is not imported. New messages are fetched read-only in UID order. If IMAP reports a changed UIDVALIDITY, sync stops and preserves the cursor rather than silently skipping mail.
 
-Infomaniak mail sent through AgentSDR is recorded in the app but is not copied into the remote Sent folder. The current integration does not synchronize read/delete state or attachments. See [Email inbox](/email/inbox) for how replies are handled.
+Infomaniak mail sent through Rahan is recorded in Rahan but is not copied into the remote Sent folder. The current integration does not synchronize read/delete state or attachments. See [Email inbox](/email/inbox) for how replies are handled.
 
 ## Sending limits and signatures
 

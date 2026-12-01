@@ -22,12 +22,11 @@ const fontSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "AgentSDR",
+  title: "Rahan",
   // A private workspace behind sign-in: keep every page out of search.
   robots: { index: false, follow: false },
   description: "Outreach, qualification and CRM for GTM teams",
-  // The favicon is src/app/icon.svg and apple-icon.png (Next's file convention):
-  // the brand tile, which reads on light and dark tabs alike.
+  // The app icon and Apple touch icon use the Rahan badge artwork.
 };
 
 export default async function RootLayout({

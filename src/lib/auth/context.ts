@@ -169,7 +169,7 @@ export async function withOrgContext<T>(
  * The platform operator: an owner or admin of the operator organization —
  * the one flagged `initial` by the migration from the single-workspace app,
  * or on a fresh install the first organization created — i.e. the team that
- * runs this AgentSDR instance. Platform-wide system data that
+ * runs this Rahan instance. Platform-wide system data that
  * cannot be split by organization (the LinkedIn job runs and their logs,
  * which cover every organization's accounts) is visible to them alone.
  */
@@ -196,6 +196,6 @@ async function operatorOrganizationId(): Promise<string | null> {
 
 export async function requirePlatformOperator(ctx: Pick<OrgContext, "organizationId" | "roles">): Promise<void> {
   if (!(await isPlatformOperator(ctx))) {
-    throw new AuthContextError("Only the team running this AgentSDR instance can see system job logs", 403, "FORBIDDEN");
+    throw new AuthContextError("Only the team running this Rahan instance can see system job logs", 403, "FORBIDDEN");
   }
 }

@@ -4,7 +4,7 @@ import { publicAppUrl } from "@/lib/http/publicAppUrl";
 import type { PlatformCredentials, UnipileWebhookRegistration } from "./catalog";
 
 /**
- * The webhooks AgentSDR needs from Unipile, registered in the organization's
+ * The webhooks Rahan needs from Unipile, registered in the organization's
  * own Unipile workspace through Unipile's API (`POST /api/v1/webhooks`)
  * whenever the integration is saved, so nobody has to copy URLs into the
  * Unipile dashboard.
@@ -161,7 +161,7 @@ export async function registerUnipileWebhooks(
           source: hook.source,
           events: hook.events,
           request_url: endpoints.find((endpoint) => endpoint.key === hook.key)!.url,
-          name: `AgentSDR · ${hook.label}`,
+          name: `Rahan · ${hook.label}`
           format: "json",
           enabled: true,
           headers: [

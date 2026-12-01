@@ -57,7 +57,7 @@ export default function UpdateMailboxPasswordDialog({
       <Modal.Content size="max-w-lg" hideClose={testing} onEscapeKeyDown={(event) => testing && event.preventDefault()}>
         <Modal.Header icon={RiKeyLine}>
           <Modal.Title>Update mailbox password</Modal.Title>
-          <Modal.Description>For {emailAddress}. AgentSDR stores it encrypted and never displays it again. The test authenticates SMTP and IMAP without sending email.</Modal.Description>
+          <Modal.Description>For {emailAddress}. Rahan stores it encrypted and never displays it again. The test authenticates SMTP and IMAP without sending email.</Modal.Description>
         </Modal.Header>
 
         {(stage === "form" || stage === "failed") && (

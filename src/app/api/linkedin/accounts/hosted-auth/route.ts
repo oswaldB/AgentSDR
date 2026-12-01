@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
       }
 
       const url = await createLinkedInHostedAuthLink({
-        name: accountId ?? "agentsdr",
+        name: accountId ?? "rahan",
         reconnectAccountId,
         // The browser's own origin, so a dev session returns to localhost
         // instead of production.

@@ -93,7 +93,7 @@ export default function ConnectMailboxDialog({ onClose }: { onClose: () => void 
                 </Input.Root>
               </Field>
 
-              <Field label="Mailbox password" htmlFor="mailbox-password" required description="Use this mailbox's password, not your Infomaniak Manager password. It is encrypted in AgentSDR and never shown again.">
+              <Field label="Mailbox password" htmlFor="mailbox-password" required description="Use this mailbox's password, not your Infomaniak Manager password. It is encrypted in Rahan and never shown again.">
                 <Input.Root size="medium">
                   <Input.Wrapper>
                     <Input.Input
