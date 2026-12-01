@@ -161,7 +161,7 @@ export async function registerUnipileWebhooks(
           source: hook.source,
           events: hook.events,
           request_url: endpoints.find((endpoint) => endpoint.key === hook.key)!.url,
-          name: `Rahan · ${hook.label}`
+          name: `Rahan · ${hook.label}`,
           format: "json",
           enabled: true,
           headers: [
