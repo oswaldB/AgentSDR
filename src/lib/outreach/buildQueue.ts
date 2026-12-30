@@ -135,7 +135,11 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
     followUpsQueued += 1;
   }
 
-  // Pass B: brand-new leads round-robin fill whatever capacity remains.
+  // Pass B: brand-new leads fill whatever capacity remains, one lead per
+  // active campaign per turn. A single `order by createdAt` query would hand
+  // every slot to whichever campaign happened to be imported a moment earlier
+  // (bulk imports share a timestamp to the microsecond), starving the others
+  // for weeks. `id` breaks the createdAt ties of one import deterministically.
   const netCapacity = Array.from(queues.values()).reduce(
     (sum, cap) => sum + Math.max(0, cap.currentAvailableCapacity - cap.queue.length),
     0,
@@ -144,26 +148,45 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
   let newLeadsQueued = 0;
   if (netCapacity > 0) {
     const alreadyQueuedLeadIds = Array.from(queues.values()).flatMap((cap) => cap.queue);
-    const newLeads = await db
-      .select()
-      .from(outreachLeads)
-      .where(
-        and(
-          leadsInOrg(),
-          inArray(outreachLeads.campaignId, activeCampaignIds),
-          eq(outreachLeads.sequenceStatus, "pending"),
-          isNull(outreachLeads.mailboxId),
-          alreadyQueuedLeadIds.length > 0 ? notInArray(outreachLeads.id, alreadyQueuedLeadIds) : undefined,
-        ),
-      )
-      .orderBy(asc(outreachLeads.createdAt))
-      .limit(netCapacity);
+    const pendingPerCampaign = await Promise.all(
+      activeCampaignIds.map((campaignId) =>
+        db
+          .select({ id: outreachLeads.id })
+          .from(outreachLeads)
+          .where(
+            and(
+              leadsInOrg(),
+              eq(outreachLeads.campaignId, campaignId),
+              eq(outreachLeads.sequenceStatus, "pending"),
+              isNull(outreachLeads.mailboxId),
+              alreadyQueuedLeadIds.length > 0 ? notInArray(outreachLeads.id, alreadyQueuedLeadIds) : undefined,
+            ),
+          )
+          .orderBy(asc(outreachLeads.createdAt), asc(outreachLeads.id))
+          .limit(netCapacity),
+      ),
+    );
+
+    // Round-robin merge: campaign 1's oldest, then campaign 2's oldest, …
+    const cursors = pendingPerCampaign.map(() => 0);
+    const picked: string[] = [];
+    while (picked.length < netCapacity) {
+      let advanced = false;
+      for (let index = 0; index < pendingPerCampaign.length && picked.length < netCapacity; index += 1) {
+        const row = pendingPerCampaign[index][cursors[index]];
+        if (!row) continue;
+        cursors[index] += 1;
+        advanced = true;
+        picked.push(row.id);
+      }
+      if (!advanced) break;
+    }
 
     const cycle = Array.from(queues.values()).filter((cap) => cap.queue.length < cap.currentAvailableCapacity);
-    for (const lead of newLeads) {
+    for (const leadId of picked) {
       const cap = cycle.shift();
       if (!cap) break;
-      cap.queue.push(lead.id);
+      cap.queue.push(leadId);
       newLeadsQueued += 1;
       if (cap.queue.length < cap.currentAvailableCapacity) cycle.push(cap);
     }
