@@ -7,8 +7,9 @@ import { normalizeEmail } from "@/lib/leads/identity";
 import { outreachCampaigns, outreachLeads, suppressionList } from "./schema";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { leadsInOrg } from "./orgScope";
+import { IMPORT_CHUNK_ROWS, MAX_IMPORT_ROWS } from "@/lib/leads/importLimits";
 
-export const MAX_IMPORT_ROWS = 5000;
+export { MAX_IMPORT_ROWS };
 
 export type ParsedRow = {
   email: string;
@@ -309,29 +310,37 @@ export async function importRowsForCampaign(
   const { workItems, imported, skippedSuppressed, skippedDuplicate, failed } =
     planEmailCampaignImport(rows, suppressed, existing, run.firstRow);
 
-  await withLeadTransaction(async (tx) => {
-    for (const { row, enroll } of workItems) {
-      const person = await upsertPerson(tx, {
-        email: row.email,
-        linkedinUrl: row.linkedinUrl,
-        firstName: row.firstName,
-        lastName: row.lastName,
-        title: row.title,
-        company: row.domain || row.company
-          ? { domain: row.domain, name: row.company, linkedinUrl: row.companyLinkedinUrl }
-          : null,
-        raw: row.customFields,
-        source: `campaign:email:${campaignId}`,
-      });
-      if (enroll) {
-        await tx.insert(outreachLeads).values({
-          personId: person.id,
-          campaignId,
-          sequenceStatus: "pending",
+  // One transaction per chunk, not per file: a long transaction over thousands
+  // of rows bloats the write-ahead log, and a single failure at row 4,000 should
+  // not roll back the 3,999 people that were already valid.
+  for (let start = 0; start < workItems.length; start += IMPORT_CHUNK_ROWS) {
+    const chunk = workItems.slice(start, start + IMPORT_CHUNK_ROWS);
+    await withLeadTransaction(async (tx) => {
+      for (const { row, enroll } of chunk) {
+        const person = await upsertPerson(tx, {
+          email: row.email,
+          linkedinUrl: row.linkedinUrl,
+          firstName: row.firstName,
+          lastName: row.lastName,
+          title: row.title,
+          company: row.domain || row.company
+            ? { domain: row.domain, name: row.company, linkedinUrl: row.companyLinkedinUrl }
+            : null,
+          raw: row.customFields,
+          source: `campaign:email:${campaignId}`,
         });
+        if (enroll) {
+          await tx.insert(outreachLeads).values({
+            personId: person.id,
+            campaignId,
+            sequenceStatus: "pending",
+          });
+        }
       }
-    }
+    });
+  }
 
+  await withLeadTransaction(async (tx) => {
     await tx.insert(importRuns).values({
       organizationId: currentOrganizationId(),
       source: run.source,

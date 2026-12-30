@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { upsertManualPerson, type ManualPersonInput } from "@/lib/leads/manualImport";
 import { parseImportRows } from "@/lib/leads/importRows";
+import { MAX_IMPORT_ROWS } from "@/lib/leads/importLimits";
 import { authContextErrorResponse, withOrgContext } from "@/lib/auth/context";
 
 export const dynamic = "force-dynamic";
-const MAX_ROWS = 5000;
 
 // The People import needs an Email or LinkedIn URL to identify a row; the
 // Calling contacts import (src/app/api/calling/campaigns/[id]/contacts/import)
@@ -34,7 +34,7 @@ async function importPeople(req: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to parse file" }, { status: 400 });
   }
   if (!rows.length) return NextResponse.json({ error: "No rows with an Email or LinkedIn URL were found" }, { status: 400 });
-  if (rows.length > MAX_ROWS) return NextResponse.json({ error: `Too many rows (max ${MAX_ROWS})` }, { status: 400 });
+  if (rows.length > MAX_IMPORT_ROWS) return NextResponse.json({ error: `Too many rows (max ${MAX_IMPORT_ROWS} per import)` }, { status: 400 });
 
   let created = 0;
   let updated = 0;
