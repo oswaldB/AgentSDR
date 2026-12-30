@@ -2,16 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { withLinkedinOrg } from "@/lib/linkedin/organizations.server";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  campaignAccounts,
-  campaigns as campaignsTable,
-  leads,
-  linkedInAccounts,
-  type CampaignType,
-  type CampaignStatus,
-} from "@/lib/linkedin/schema";
-import { linkedinSequenceError, normalizeLinkedinSequence } from "@/lib/linkedin/campaignSequence";
-import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { campaignAccounts, campaigns as campaignsTable, leads, linkedInAccounts } from "@/lib/linkedin/schema";
+import { createLinkedinCampaign, LinkedinCampaignError } from "@/lib/linkedin/campaigns.server";
+import { inOrg } from "@/lib/tenancy/scope";
 
 const ACCOUNT_SELECT = {
   id: linkedInAccounts.id,
@@ -95,84 +88,31 @@ export async function GET(req: Request) {
 export async function POST(req: NextRequest) {
   return withLinkedinOrg(req, async () => {
     try {
-      const { name, description, linkedinAccountIds, type, status, invitationMessage, acceptanceMessage, followUp1Message, followUp2Message, followUp3Message } = await req.json();
-      if (!name?.trim()) {
-        return NextResponse.json({ ok: false, error: "Name is required" }, { status: 400 });
-      }
-      const ids: string[] = Array.isArray(linkedinAccountIds)
-        ? [...new Set(linkedinAccountIds.filter((id: unknown): id is string => typeof id === "string" && Boolean(id.trim())))]
-        : [];
-      const campaignType: CampaignType = type === "PERSONAL" ? "PERSONAL" : "REGULAR";
-      if (status === "ACTIVE") {
+      const body = await req.json();
+      if (body?.status === "ACTIVE") {
         return NextResponse.json(
           { ok: false, error: "Create the campaign paused, then add leads and launch it" },
           { status: 400 },
         );
       }
-      const campaignStatus: CampaignStatus = "PAUSED";
-      const sequence = normalizeLinkedinSequence({ invitationMessage, acceptanceMessage, followUp1Message, followUp2Message, followUp3Message });
-      const sequenceError = linkedinSequenceError(sequence);
-      if (sequenceError) {
-        return NextResponse.json({ ok: false, error: sequenceError }, { status: 400 });
-      }
-
-      if (ids.length) {
-        const connected = await db
-          .select({ id: linkedInAccounts.id })
-          .from(linkedInAccounts)
-          .where(and(inOrg(linkedInAccounts), inArray(linkedInAccounts.id, ids)));
-        if (connected.length !== ids.length) {
-          return NextResponse.json({ ok: false, error: "One or more LinkedIn senders no longer exist" }, { status: 400 });
-        }
-      }
-
-      const campaign = await db.transaction(async (tx) => {
-        const [created] = await tx
-          .insert(campaignsTable)
-          .values({
-            organizationId: currentOrganizationId(),
-            name: name.trim(),
-            description: description?.trim() || null,
-            type: campaignType,
-            status: campaignStatus,
-            invitationMessage: sequence.invitationMessage || null,
-            acceptanceMessage: sequence.acceptanceMessage || null,
-            followUp1Message: sequence.followUp1Message || null,
-            followUp2Message: sequence.followUp2Message || null,
-            followUp3Message: sequence.followUp3Message || null,
-            updatedAt: new Date(),
-          })
-          .returning();
-
-        if (ids.length) {
-          await tx
-            .insert(campaignAccounts)
-            .values(ids.map((id) => ({ campaignId: created.id, linkedinAccountId: id })));
-        }
-
-        return created;
+      const campaign = await createLinkedinCampaign({
+        name: typeof body?.name === "string" ? body.name : "",
+        description: body?.description,
+        linkedinAccountIds: Array.isArray(body?.linkedinAccountIds)
+          ? body.linkedinAccountIds.filter((id: unknown): id is string => typeof id === "string")
+          : [],
+        type: body?.type === "PERSONAL" ? "PERSONAL" : "REGULAR",
+        invitationMessage: body?.invitationMessage,
+        acceptanceMessage: body?.acceptanceMessage,
+        followUp1Message: body?.followUp1Message,
+        followUp2Message: body?.followUp2Message,
+        followUp3Message: body?.followUp3Message,
       });
-
-      const accounts = ids.length
-        ? await db
-            .select(ACCOUNT_SELECT)
-            .from(campaignAccounts)
-            .innerJoin(linkedInAccounts, eq(campaignAccounts.linkedinAccountId, linkedInAccounts.id))
-            .where(eq(campaignAccounts.campaignId, campaign.id))
-        : [];
-
-      return NextResponse.json({
-        ok: true,
-        campaign: {
-          ...campaign,
-          accounts,
-          totalLeads: 0,
-          statusCounts: {} as Record<string, number>,
-          createdAt: campaign.createdAt.toISOString(),
-          updatedAt: campaign.updatedAt.toISOString(),
-        },
-      });
+      return NextResponse.json({ ok: true, campaign });
     } catch (err) {
+      if (err instanceof LinkedinCampaignError) {
+        return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+      }
       return NextResponse.json({ ok: false, error: String(err) }, { status: 500 });
     }
   });

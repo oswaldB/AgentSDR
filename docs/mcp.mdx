@@ -4,7 +4,7 @@ description: "Connect Claude, Claude Code or any MCP client to AgentSDR and work
 icon: "robot"
 ---
 
-AgentSDR is an [MCP](https://modelcontextprotocol.io) server. Connect an AI assistant (Claude on the web or desktop, Claude Code, Cursor, or any client that supports remote MCP servers) and it can do what a rep does in the **CRM**: read the Action required queue, find any lead by stage, name or company, open a lead with its whole conversation, read the team's writing instructions and Knowledge, review and send the AI's drafts or write its own, confirm or correct how a reply was classified, move stages, snooze, schedule a follow-up for a date, discard (close) and mark people Do Not Contact.
+AgentSDR is an [MCP](https://modelcontextprotocol.io) server. Connect an AI assistant (Claude on the web or desktop, Claude Code, Cursor, or any client that supports remote MCP servers) and it can do what a rep does in the **CRM**: read the Action required queue, find any lead by stage, name or company, open a lead with its whole conversation, read the team's writing instructions and Knowledge, review and send the AI's drafts or write its own, confirm or correct how a reply was classified, move stages, snooze, schedule a follow-up for a date, discard (close) and mark people Do Not Contact. It can also set an outreach up from there: add leads, create campaigns on every channel, connect sending accounts, invite people and create workspaces — each behind its own permission.
 
 Nobody needs database access or the API for this. Each person signs in with their own AgentSDR account, and everything the assistant does is recorded in the CRM timeline as *"&lt;their name&gt; via AI assistant"*.
 
@@ -65,15 +65,37 @@ Every connection carries scopes, and the assistant only sees the tools those all
 | `crm:read` (always) | See the queue and every lead record (conversations, details, calls), and the team's writing instructions and Knowledge | `crm_list_records`, `crm_get_record`, `crm_get_call`, `crm_list_stages`, `crm_get_writing_guide`, `crm_get_knowledge` |
 | `crm:write` | Edit and rewrite drafts, write new ones, confirm or correct classifications, move stages, snooze, schedule a follow-up for a date (with a note, which the AI drafts the follow-up from when the day comes), discard (close) or reopen, set Do Not Contact | `crm_update_draft`, `crm_regenerate_draft`, `crm_write_draft`, `crm_discard_draft`, `crm_review_classification`, `crm_move_stage`, `crm_snooze`, `crm_schedule_follow_up`, `crm_close_record`, `crm_set_do_not_contact` |
 | `crm:send` | Send messages to leads by email, LinkedIn or WhatsApp | `crm_send_draft` |
+| `campaigns:read` | List campaigns on every channel and the accounts that can send them | `campaigns_list`, `campaigns_list_senders` |
+| `campaigns:create` | Create email, LinkedIn, WhatsApp, prospecting and calling campaigns (always paused or as a draft) | `campaigns_create_email`, `campaigns_create_linkedin`, `campaigns_create_whatsapp`, `campaigns_create_prospecting`, `campaigns_create_calling` |
+| `leads:write` | Add people to the lead database | `leads_create` |
+| `accounts:manage` | See, add and connect sending accounts (mailboxes, LinkedIn, WhatsApp, calling numbers) | `accounts_list`, `accounts_add_mailbox`, `accounts_add_linkedin`, `accounts_sync_whatsapp`, `accounts_add_calling_number` |
+| `members:add` | Invite someone by email to join the workspace | `members_invite` |
+| `spaces:manage` | List the workspaces you belong to and create a new one | `spaces_list`, `spaces_create` |
 
-When you connect, the consent screen lists what the app asked for. Untick **Work the CRM** or **Send messages** to give it less. For example, a read-only assistant can summarise and draft in the chat but cannot change or send anything. API keys get the same choice when they are created.
+When you connect, the consent screen lists what the app asked for. Untick **Work the CRM**, **Send messages**, **Create campaigns** or the rest to give it less. For example, a read-only assistant can summarise and draft in the chat but cannot change or send anything. API keys get the same choice when they are created.
 
 ## What the assistant can and cannot do
 
-- It works in **one organization**: the one you chose when connecting.
+- It works in **one organization**: the one you chose when connecting. `spaces_list` can show the others; working in one means connecting from it.
 - It follows every rule the app follows: Do Not Contact, sending limits and hours, and the stage sequences. Sending a reply or moving a stage starts that stage's follow-ups, exactly as it does in the app.
 - **Sending is real.** The server tells the assistant to show you the exact text and wait for a yes before it sends, unless you told it to send without asking. If you never want it to send, withhold **Send messages**.
 - Each record comes with a link that opens it in AgentSDR.
+
+## Leads, campaigns and accounts
+
+Beyond the CRM, the same connection can do the setup work around it, each area behind its own permission (above):
+
+- **Leads.** `leads_create` adds a person to the lead database with an email and/or LinkedIn profile, plus title, company, phone and notes. It never messages them and never adds them to a campaign.
+- **Campaigns.** `campaigns_list` and `campaigns_list_senders` show what exists per channel (email, LinkedIn, WhatsApp, prospecting, calling) and which accounts can send. The `campaigns_create_*` tools create one: email sequences (with their steps), LinkedIn (invitation and follow-ups), WhatsApp (messages with delays), prospecting (filters over the company database, or a list of domains) and calling (a rep dials, or an AI agent does). **Every campaign is created paused or as a draft** — adding leads, setting senders and launching stay in the app, where the audience and the sending rules are in front of you.
+- **Accounts.** `accounts_list` shows each channel's senders. `accounts_add_mailbox` connects an IMAP/SMTP mailbox and tests it straight away; the password goes through the chat, so the app's **Settings, Email accounts** form is the alternative. `accounts_add_linkedin` returns a single-use Unipile link: opening it and signing in to LinkedIn is the only way to connect an account, and it cannot be done from the chat. WhatsApp numbers are linked by scanning a QR in the Unipile dashboard, then `accounts_sync_whatsapp` pulls them in. `accounts_add_calling_number` creates a cloud calling number.
+
+## Workspaces and people
+
+A workspace is an organization: its own leads, campaigns, accounts and members.
+
+- `spaces_list` shows the workspaces you belong to and your role in each. A connection works in the one you picked when you connected; to work in another, connect again from there.
+- `spaces_create` creates a new workspace with you as its owner. It needs an OAuth connection (an API key acts for one workspace and belongs to no person), and on an invite-only instance only the first workspace's owners and admins may create one.
+- `members_invite` invites someone by email with a role (member, admin or owner); they get the usual invitation email and it expires in 7 days.
 
 ## Finding leads
 

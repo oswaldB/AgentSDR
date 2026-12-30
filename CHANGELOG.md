@@ -11,6 +11,19 @@ Each release lists the database migrations it needs; see
 
 ### Added
 
+- **AI assistants set outreach up, 2026-12-30.** The MCP server now does the
+  work around the CRM, each area behind its own scope: add leads
+  (`leads:write`, `leads_create`); list campaigns on every channel and their
+  senders, and create email, LinkedIn, WhatsApp, prospecting and calling
+  campaigns — always paused or as a draft (`campaigns:read`,
+  `campaigns:create`); see and add sending accounts, start a LinkedIn
+  connection through Unipile's hosted wizard, sync WhatsApp numbers and create
+  cloud calling numbers (`accounts:manage`); invite people
+  (`members:add`, `members_invite`); list and create workspaces
+  (`spaces:manage`, `spaces_list`, `spaces_create`, OAuth only). Creating a
+  LinkedIn campaign now goes through one lib
+  (`src/lib/linkedin/campaigns.server.ts`) shared by the route and the tool.
+  Existing connections keep their scopes: reconnect to grant the new ones.
 - **AI assistants (MCP), 2026-11-13.** AgentSDR is an MCP server at
   `/api/mcp`. Connect Claude (web and desktop), Claude Code, Cursor or any
   MCP client and work **CRM, Action required** from a chat: read the queue and

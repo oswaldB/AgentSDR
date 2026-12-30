@@ -2,10 +2,9 @@ import "server-only";
 
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { db } from "@/lib/db";
 import { CRM_ACTION_GROUPS } from "@/lib/crm/actionGroups";
-import { crmOperationErrorResponse } from "@/lib/crm/api";
 import { listCategoryConfiguration } from "@/lib/crm/categories";
 import { getCrmAiInstructions } from "@/lib/crm/aiSettings";
 import { formatAiInstructions } from "@/lib/crm/ai/instructions";
@@ -30,23 +29,21 @@ import { crmDrafts, crmRecords, crmSequenceSteps } from "@/lib/crm/schema";
 import { sendDraft } from "@/lib/crm/send";
 import { snoozeSequence } from "@/lib/crm/sequences";
 import { getPrompt } from "@/lib/observability/langfuse";
-import { CallApiError, getCall, listCalls } from "@/lib/calls/sessions";
-import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
-import { API_SCOPES, type ApiScope } from "@/lib/publicApi/scopes";
-import type { McpCaller } from "../caller";
+import { getCall, listCalls } from "@/lib/calls/sessions";
+import { inOrg } from "@/lib/tenancy/scope";
+import type { ApiScope } from "@/lib/publicApi/scopes";
 import {
   ACTION_GROUP_LABELS,
   draftBody,
   draftNextSteps,
-  errorResult,
   iso,
-  jsonResult,
   personName,
   recordUrl,
   stageLabel,
   truncate,
 } from "../format";
 import { appBaseUrl } from "../oauth";
+import { dropUnscopedTools, runTool as run, ToolError } from "../toolkit";
 
 /**
  * The CRM's Action required queue as MCP tools: everything a rep does there —
@@ -63,58 +60,9 @@ const CATEGORY_KEYS = ["customer", "interested", "not_interested", "other"] as c
 const CHANNELS = ["email", "linkedin", "whatsapp"] as const;
 
 /** A refusal raised by a tool itself; its message goes to the model as is. */
-export class CrmToolError extends Error {}
+export class CrmToolError extends ToolError {}
 
 const uuid = (label: string) => z.string().uuid(`${label} must be a UUID`);
-
-/** The caller the route put on this request (see src/app/api/mcp/route.ts). */
-function callerOf(ctx: ServerContext): McpCaller {
-  const caller = ctx.http?.authInfo?.extra?.caller as McpCaller | undefined;
-  if (!caller) throw new Error("MCP request reached a tool without an authenticated caller");
-  return caller;
-}
-
-/**
- * Runs a tool body in the caller's organization and turns every failure into
- * an `isError` result the model can read and act on — never a protocol error.
- */
-async function run(ctx: ServerContext, scope: ApiScope, body: (caller: McpCaller) => Promise<Record<string, unknown>>) {
-  const caller = callerOf(ctx);
-  // Tools outside the caller's scopes are not even listed (registerCrmTools);
-  // this is the backstop for a client calling one by name anyway.
-  if (!caller.scopes.includes(scope)) {
-    return errorResult(
-      `This connection was not given permission to ${API_SCOPES[scope].label.toLowerCase()} (scope ${scope}). Reconnect AgentSDR and allow it, or use a key that has it.`,
-    );
-  }
-  try {
-    return jsonResult(await runInOrganization(caller.organizationId, () => body(caller)));
-  } catch (error) {
-    return errorResult(await describeError(error));
-  }
-}
-
-async function describeError(error: unknown): Promise<string> {
-  if (error instanceof CrmToolError || error instanceof CallApiError) return error.message;
-  if (error instanceof z.ZodError) return error.issues.map((issue) => issue.message).join("; ");
-  const response = crmOperationErrorResponse(error);
-  const payload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (response.status >= 500) {
-    console.error("[mcp] tool failed", error);
-    return "AgentSDR hit an internal error doing this. Try once more; if it fails again, do it in the app.";
-  }
-  const message = payload.error ?? "The request was refused.";
-  switch (payload.code) {
-    case "STALE_CONTEXT":
-      return `${message}. The record changed since you read it (a new reply, or someone else acted). Call crm_get_record again and retry with the new contextVersion.`;
-    case "NOT_FOUND":
-      return `${message}. Check the id — it must come from crm_list_records or crm_get_record in this organization.`;
-    case "PLATFORM_NOT_CONNECTED":
-      return `${message}. An admin has to connect it in AgentSDR Settings first.`;
-    default:
-      return message;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -268,10 +216,7 @@ export const CRM_TOOL_SCOPES = {
 
 /** Registers the CRM tools the caller's scopes allow; the rest are not listed at all. */
 export function registerCrmTools(server: McpServer, granted: readonly ApiScope[]) {
-  const registered = registerAllCrmTools(server);
-  for (const [name, tool] of Object.entries(registered)) {
-    if (!granted.includes(CRM_TOOL_SCOPES[name as keyof typeof CRM_TOOL_SCOPES])) tool.remove();
-  }
+  dropUnscopedTools(registerAllCrmTools(server), CRM_TOOL_SCOPES, granted);
 }
 
 function registerAllCrmTools(server: McpServer) {

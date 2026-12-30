@@ -3,7 +3,11 @@ import "server-only";
 import { createMcpHandler, McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import type { McpCaller } from "./caller";
 import { appBaseUrl } from "./oauth";
+import { registerAccountsTools } from "./tools/accounts";
+import { registerCampaignsTools } from "./tools/campaigns";
 import { registerCrmTools } from "./tools/crm";
+import { registerLeadsTools } from "./tools/leads";
+import { registerSpacesTools } from "./tools/spaces";
 
 /**
  * AgentSDR's MCP server: AI assistants (Claude, Claude Desktop, Claude Code,
@@ -12,8 +16,11 @@ import { registerCrmTools } from "./tools/crm";
  * request gets a fresh McpServer from this factory, so nothing is held between
  * requests and any instance can answer.
  *
- * Tools live in ./tools/ by area — `crm_*` today; campaigns and the rest of
- * the app can follow as their own files registered here.
+ * Tools live in ./tools/ by area: `crm_*` for the Action required queue,
+ * `leads_*` for the lead database, `campaigns_*` for campaigns and their
+ * senders, `accounts_*` for sending accounts and `spaces_*`/`members_*` for
+ * workspaces and the people in them. Adding an area is a new file registered
+ * here plus its scopes in src/lib/publicApi/scopes.ts.
  */
 
 export const MCP_SERVER_VERSION = "1.0.0";
@@ -54,7 +61,12 @@ function buildServer(context: McpRequestContext): McpServer {
     },
     { instructions: MCP_INSTRUCTIONS },
   );
-  registerCrmTools(server, caller?.scopes ?? []);
+  const granted = caller?.scopes ?? [];
+  registerCrmTools(server, granted);
+  registerLeadsTools(server, granted);
+  registerCampaignsTools(server, granted);
+  registerAccountsTools(server, granted);
+  registerSpacesTools(server, granted);
   return server;
 }
 

@@ -31,6 +31,26 @@ export const API_SCOPES = {
     label: "Manage campaign leads",
     description: "Add leads to email campaigns and stop their sequences.",
   },
+  "campaigns:create": {
+    label: "Create campaigns",
+    description: "Create email, LinkedIn, WhatsApp, prospecting and calling campaigns, paused or as drafts.",
+  },
+  "leads:write": {
+    label: "Create leads",
+    description: "Add people to the lead database with an email address, a LinkedIn profile or a phone number.",
+  },
+  "accounts:manage": {
+    label: "Manage sending accounts",
+    description: "See, add and connect sending accounts: email mailboxes, LinkedIn accounts, WhatsApp numbers and cloud calling numbers.",
+  },
+  "members:add": {
+    label: "Invite people",
+    description: "Invite someone by email to join the organization.",
+  },
+  "spaces:manage": {
+    label: "Manage workspaces",
+    description: "See the workspaces you belong to and create a new one on this Rahan instance.",
+  },
 } as const satisfies Record<string, { label: string; description: string }>;
 
 export type ApiScope = keyof typeof API_SCOPES;
@@ -38,7 +58,17 @@ export type ApiScope = keyof typeof API_SCOPES;
 export const ALL_API_SCOPES = Object.keys(API_SCOPES) as ApiScope[];
 
 /** The scopes an MCP client can ask for (the rest belong to the REST API). */
-export const MCP_SCOPES = ["crm:read", "crm:write", "crm:send"] as const satisfies readonly ApiScope[];
+export const MCP_SCOPES = [
+  "crm:read",
+  "crm:write",
+  "crm:send",
+  "campaigns:read",
+  "campaigns:create",
+  "leads:write",
+  "accounts:manage",
+  "members:add",
+  "spaces:manage",
+] as const satisfies readonly ApiScope[];
 
 export function isApiScope(value: unknown): value is ApiScope {
   return typeof value === "string" && value in API_SCOPES;

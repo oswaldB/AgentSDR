@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { isApiKeyAuthorization } from "./caller";
 import { mcpHandler } from "./server";
+import { MCP_SCOPES } from "@/lib/publicApi/scopes";
 
 /**
  * The MCP surface as a client sees it, without a database: the tool list and
@@ -26,6 +27,7 @@ async function rpc(method: string, params: unknown, extra?: Record<string, unkno
 
 const FULL = { kind: "oauth", organizationId: "00000000-0000-4000-8000-000000000000", userId: null, actorRef: "test", label: "test", scopes: ["crm:read", "crm:write", "crm:send"] };
 const READ_ONLY = { ...FULL, scopes: ["crm:read"] };
+const EVERYTHING = { ...FULL, scopes: [...MCP_SCOPES] };
 
 type Tool = { name: string; description: string; annotations: Record<string, boolean>; inputSchema: { properties?: Record<string, unknown> } };
 
@@ -97,6 +99,63 @@ describe("AgentSDR MCP server", () => {
       { caller: READ_ONLY },
     );
     expect(send.error ?? send.result?.isError).toBeTruthy();
+  });
+
+  test("the other tool groups appear only with their scope", async () => {
+    const { result } = await rpc("tools/list", {}, { caller: EVERYTHING });
+    const tools = result!.tools as Tool[];
+    const names = tools.map((tool) => tool.name);
+    for (const name of [
+      "leads_create",
+      "campaigns_list",
+      "campaigns_list_senders",
+      "campaigns_create_email",
+      "campaigns_create_linkedin",
+      "campaigns_create_whatsapp",
+      "campaigns_create_prospecting",
+      "campaigns_create_calling",
+      "accounts_list",
+      "accounts_add_mailbox",
+      "accounts_add_linkedin",
+      "accounts_sync_whatsapp",
+      "accounts_add_calling_number",
+      "spaces_list",
+      "spaces_create",
+      "members_invite",
+    ]) {
+      expect(names).toContain(name);
+    }
+    for (const tool of tools) {
+      expect(tool.description.length).toBeGreaterThan(40);
+      expect(typeof tool.annotations.readOnlyHint).toBe("boolean");
+    }
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    // Writes reach outside the app (an email, a hosted-auth link) or change
+    // what a person can do; none of them may claim to be read-only.
+    expect(byName.get("accounts_add_mailbox")!.annotations).toMatchObject({ readOnlyHint: false, openWorldHint: true });
+    expect(byName.get("members_invite")!.annotations).toMatchObject({ readOnlyHint: false, openWorldHint: true });
+    expect(byName.get("campaigns_list")!.annotations.readOnlyHint).toBe(true);
+    expect(byName.get("spaces_create")!.annotations.readOnlyHint).toBe(false);
+  });
+
+  test("a connection without campaigns:create does not see the create tools", async () => {
+    const { result } = await rpc("tools/list", {}, { caller: { ...EVERYTHING, scopes: ["crm:read", "campaigns:read"] } });
+    const names = (result!.tools as Tool[]).map((tool) => tool.name);
+    expect(names).toContain("campaigns_list");
+    expect(names).not.toContain("campaigns_create_email");
+    expect(names).not.toContain("leads_create");
+  });
+
+  test("an API key cannot create a workspace or invite anyone", async () => {
+    const caller = { ...EVERYTHING, kind: "api_key", userId: null };
+    for (const [name, args] of [
+      ["spaces_create", { name: "Acme" }],
+      ["members_invite", { email: "someone@acme.com" }],
+    ] as const) {
+      const { result } = await rpc("tools/call", { name, arguments: args }, { caller });
+      expect(result!.isError).toBe(true);
+      expect(JSON.stringify(result!.content)).toContain("API key");
+    }
   });
 
   test("without a caller no tool is listed or runs", async () => {
